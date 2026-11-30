@@ -1,3 +1,4 @@
+import StatusIcon from "../../components/StatusIcon";
 import { useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { ArrowRight, FileText, Loader2, Plus, RefreshCw, Search, Upload, X } from "lucide-react";
@@ -10,7 +11,11 @@ const PAGE_SIZE = 25;
 const PDF_LIMIT = 5 * 1024 * 1024;
 const BUCKET = "prescription-uploads";
 const dateFormatter = new Intl.DateTimeFormat("en-PH", { dateStyle: "medium", timeZone: "Asia/Manila" });
-const releaseLabels = { pending_review: "Pending review", released: "Released", rejected: "Rejected" };
+const releaseStatuses = {
+  pending_review: { label: "Pending review", tone: "is-pending" },
+  released: { label: "Released", tone: "is-verified" },
+  rejected: { label: "Rejected", tone: "is-rejected" },
+};
 const formatDate = (value) => value ? dateFormatter.format(new Date(value)) : "—";
 const recordReference = (id) => `RX-${id}`;
 
@@ -183,16 +188,19 @@ function ClinicalRecordDetails({ record, onClose }) {
               {files === null ? <p className="apo-side-empty" role="status">Attached files could not be loaded.</p>
                 : files.length === 0 ? <p className="apo-side-empty">No files are attached to this record.</p>
                   : <ul className="apo-clinical-record-files">
-                    {files.map((file) => (
-                      <li className="apo-prescription-file-summary" key={file.id}>
+                    {files.map((file) => {
+                      const fileStatus = file.file_available === false && file.release_status === "pending_review"
+                        ? { label: "Upload incomplete", tone: "is-rejected" }
+                        : releaseStatuses[file.release_status] ?? { label: "Unknown status", tone: "" };
+                      return <li className="apo-prescription-file-summary" key={file.id}>
                         <span className="apo-prescription-file-icon"><FileText size={16} aria-hidden="true" /></span>
-                        <div><strong title={file.original_filename}>{file.original_filename}</strong><small>{file.file_available === false && file.release_status === "pending_review" ? "Upload incomplete" : releaseLabels[file.release_status] || "Unknown status"}</small></div>
+                        <div><strong title={file.original_filename}>{file.original_filename}</strong><span className={`apo-prescriptions-status ${fileStatus.tone}`}><StatusIcon status={fileStatus.tone === "is-verified" ? "released" : fileStatus.tone === "is-pending" ? "pending_review" : fileStatus.tone === "is-rejected" ? "rejected" : "unknown"} />{fileStatus.label}</span></div>
                         {file.file_available !== false && <button type="button" className="apo-prescriptions-view" onClick={() => openPreview(file)} disabled={preview?.loading} aria-label={`Preview ${file.original_filename}`}>Preview</button>}
                         {recipient && file.file_available && file.mime_type === "application/pdf" && file.release_status === "pending_review" && (
                           <button type="button" className="apo-prescriptions-view" disabled={Boolean(fileAction)} onClick={() => { setReleaseFile(file); setFileError(""); setNotice(""); }}>Release to customer</button>
                         )}
-                      </li>
-                    ))}
+                      </li>;
+                    })}
                   </ul>}
               {recipient && (
                 <form className="apo-clinical-lookup apo-clinical-attach" onSubmit={attachPdf}>

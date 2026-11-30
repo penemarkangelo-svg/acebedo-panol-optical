@@ -1,8 +1,11 @@
-import { useState } from "react";
-import { Link, Navigate, useNavigate, useParams } from "react-router-dom";
+import AccountMessage from "../components/AccountMessage";
+import AccountSectionHeading from "../components/AccountSectionHeading";
+import { useLayoutEffect, useState } from "react";
+import { Link, Navigate, useLocation, useNavigate, useParams } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { useAccountUpdates } from "../context/AccountUpdatesContext";
 import { AccountSkeleton } from "../components/AccountLoading";
+import AccountNotifications from "../components/AccountNotifications";
 import Header from "../components/Header";
 import Footer from "../components/Footer";
 import MyAppointmentsPage from "./MyAppointmentsPage";
@@ -13,13 +16,13 @@ import "../styles/AccountPage.css";
 
 const NAV_GROUPS = [
   { heading: "My Account", links: [
-    ["profile", "Profile"], ["appointments", "Appointments"], ["prescriptions", "Prescriptions"], ["orders", "Orders"], ["wishlist", "Wishlist"],
+    ["profile", "Profile"], ["appointments", "Appointments"], ["prescriptions", "Prescriptions"], ["orders", "Orders"], ["wishlist", "Wishlist"], ["notifications", "Notifications"],
   ] },
   { heading: "PREFERENCES & SUPPORT", links: [["settings", "Account settings"], ["help", "Help & support"]] },
 ];
 
 const SECTION_TITLES = {
-  profile: "Profile", appointments: "Appointments", prescriptions: "Prescriptions", orders: "Orders", wishlist: "Wishlist", settings: "Account settings", help: "Help & support",
+  profile: "Profile", appointments: "Appointments", prescriptions: "Prescriptions", orders: "Orders", wishlist: "Wishlist", notifications: "Notifications", settings: "Account settings", help: "Help & support",
 };
 
 function AccountUpdateBadge({ count }) {
@@ -27,22 +30,30 @@ function AccountUpdateBadge({ count }) {
   return <span className="account-update-badge" role="img" aria-label={`${count} unread updates`}>{count > 99 ? "99+" : count}</span>;
 }
 
-function AccountSection({ section, user, checkingAccess }) {
+function AccountSection({ section, user, checkingAccess, retryAccess }) {
+  if (retryAccess) return <>
+    <AccountSectionHeading title={SECTION_TITLES[section]} />
+    <AccountMessage title="Could not load your account" onRetry={retryAccess} />
+  </>;
   if (section === "appointments") return <MyAppointmentsPage embedded checkingAccess={checkingAccess} />;
   if (section === "orders") return <OrderHistoryPage embedded checkingAccess={checkingAccess} />;
   if (section === "profile") return <AccountProfileSection user={user} />;
   if (section === "prescriptions") return <AccountPrescriptionsSection checkingAccess={checkingAccess} />;
+  if (section === "notifications") return <AccountNotifications checkingAccess={checkingAccess} />;
   const messages = {
-    prescriptions: "Prescription records will appear here when they are available in your account.",
-    wishlist: "Your saved frames will appear here when wishlist support is available.",
-    settings: "Account settings will be available here.",
-    help: "For help with an appointment or order, contact Acebedo Panol Optical through the clinic’s existing support channels.",
+    wishlist: { title: "Wishlist coming soon", description: "You’ll be able to find your saved frames here." },
+    settings: { title: "Manage your profile", description: "Edit your contact details or change your password in Profile.", to: "/account/profile", actionLabel: "Go to Profile" },
+    help: { title: "Contact the clinic", description: "Get help with a booking or an order from Acebedo Panol Optical.", to: "/#about", actionLabel: "View clinic information" },
   };
-  return <section className="account-panel-card account-panel-placeholder"><p className="account-panel-eyebrow">YOUR ACCOUNT</p><h2>{SECTION_TITLES[section]}</h2><p>{messages[section]}</p></section>;
+  return <>
+    <AccountSectionHeading title={SECTION_TITLES[section]} />
+    <AccountMessage {...messages[section]} />
+  </>;
 }
 
-export default function AccountPage({ checkingAccess = false }) {
+export default function AccountPage({ checkingAccess = false, retryAccess }) {
   const { section: routeSection = "profile" } = useParams();
+  const { hash, key: navigationKey } = useLocation();
   const navigate = useNavigate();
   const { user, signOut } = useAuth();
   const updates = useAccountUpdates();
@@ -50,6 +61,11 @@ export default function AccountPage({ checkingAccess = false }) {
   const sectionUpdates = { orders, appointments };
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [sectionRefresh, setSectionRefresh] = useState(0);
+
+  useLayoutEffect(() => {
+    if (!hash) window.scrollTo({ top: 0, behavior: "instant" });
+  }, [hash, navigationKey]);
+
   const validSection = Object.hasOwn(SECTION_TITLES, routeSection);
   if (!validSection && !checkingAccess) return <Navigate to="/account/profile" replace />;
   const section = validSection ? routeSection : "profile";
@@ -60,12 +76,17 @@ export default function AccountPage({ checkingAccess = false }) {
   const selectedLink = NAV_GROUPS.flatMap((group) => group.links).find(([key]) => key === section);
   const sectionPath = (key) => `/account/${key}`;
   const logout = async () => { await signOut(); navigate("/"); };
+  const refreshSelectedSection = (key) => {
+    if (section === key && sectionUpdates[key]) setSectionRefresh((current) => current + 1);
+  };
 
   return <div className="account-page">
-    <Header />
+    <Header onAccountSectionOpen={refreshSelectedSection} />
     <main className="account-shell">
-      <div className="account-heading"><div><h1>Your account</h1><p>Manage your details, appointments, and orders.</p></div></div>
-      <div className="account-heading-divider" />
+      <header className="account-heading">
+        <p className="account-heading-title">Your account</p>
+        <p className="account-heading-description">Manage your details, appointments, and orders.</p>
+      </header>
       <div className="account-layout">
         <aside className="account-sidebar" aria-label="Account navigation">
           <div className="account-sidebar-identity">
@@ -89,7 +110,7 @@ export default function AccountPage({ checkingAccess = false }) {
                 {group.links.map(([key, label]) => (
                   <Link key={key} to={sectionPath(key)} className={`account-nav-link${section === key ? " is-active" : ""}`} aria-current={section === key ? "page" : undefined} onClick={() => {
                     setMobileNavOpen(false);
-                    if (section === key && sectionUpdates[key]) setSectionRefresh((current) => current + 1);
+                    refreshSelectedSection(key);
                   }}>
                     {label}
                     <AccountUpdateBadge count={sectionUpdates[key]} />
@@ -101,7 +122,7 @@ export default function AccountPage({ checkingAccess = false }) {
           <button type="button" className="account-signout" onClick={logout} disabled={checkingAccess}>Sign out</button>
         </aside>
         <section className="account-content" aria-label={SECTION_TITLES[section]}>
-          <AccountSection key={sectionRefresh} section={section} user={checkingAccess ? null : user} checkingAccess={checkingAccess} />
+          <AccountSection key={sectionRefresh} section={section} user={checkingAccess ? null : user} checkingAccess={checkingAccess} retryAccess={retryAccess} />
         </section>
       </div>
     </main>

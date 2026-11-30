@@ -22,7 +22,7 @@
 .apo-staff-empty { display: grid; min-height: 185px; align-content: center; justify-items: center; gap: 7px; color: #5C574F; text-align: center; }
 .apo-staff-empty strong { color: #1A1816; font-size: 12px; }
 .apo-staff-empty span { max-width: 320px; font-size: 11px; line-height: 1.5; }
-.apo-staff-hold-note { display: flex; align-items: flex-start; gap: 6px; margin: 9px 0 0; padding: 9px 10px; border: 1px solid #ead9b5; border-radius: 4px; background: #fbf4e6; color: #805e22; font-size: 11px; line-height: 1.45; }
+.apo-staff-hold-note { display: flex; align-items: flex-start; gap: 6px; margin: 9px 0 0; padding: 9px 10px; border: 1px solid var(--acebedo-status-review-border); border-radius: 4px; background: var(--acebedo-status-review-bg); color: var(--acebedo-status-review); font-size: 11px; line-height: 1.45; }
 .apo-staff-hold-note svg { flex: 0 0 auto; margin-top: 1px; }
 @media (max-width: 800px) { .apo-staff-work-grid { grid-template-columns: 1fr; } }
 @media (max-width: 560px) {

@@ -1,10 +1,13 @@
+import AccountMessage from "../components/AccountMessage";
+import AccountSectionHeading from "../components/AccountSectionHeading";
+import StatusIcon from "../components/StatusIcon";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { useAccountUpdates } from "../context/AccountUpdatesContext";
 import { supabase } from "../lib/supabaseClient";
 import { FaEye } from "react-icons/fa";
-import AccountLoading, { AccountSkeleton } from "../components/AccountLoading";
+import AccountLoading from "../components/AccountLoading";
 import Header from "../components/Header";
 import Footer from "../components/Footer";
 import "../styles/OrderHistoryPage.css";
@@ -14,6 +17,8 @@ export default function OrderHistoryPage({ embedded = false, checkingAccess = fa
   const { acknowledge } = useAccountUpdates();
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
+  const [retry, setRetry] = useState(0);
   const [activeTab, setActiveTab] = useState("All");
   const [paymentRetryByOrder, setPaymentRetryByOrder] = useState({});
   const [retryingOrderId, setRetryingOrderId] = useState(null);
@@ -29,25 +34,28 @@ export default function OrderHistoryPage({ embedded = false, checkingAccess = fa
         return;
       }
       setLoading(true);
-      const { data, error } = await supabase
-        .from("orders")
-        .select(
-          `
-          *,
-          order_items (
+      try {
+        const { data, error } = await supabase
+          .from("orders")
+          .select(
+            `
             *,
-            product:product_id (
-              id,
-              name,
-              product_images (image_url, is_primary)
+            order_items (
+              *,
+              product:product_id (
+                id,
+                name,
+                product_images (image_url, is_primary)
+              )
             )
+          `,
           )
-        `,
-        )
-        .eq("user_id", user.id)
-        .order("created_at", { ascending: false });
-      if (!error && data) {
-        const enriched = data.map((order) => ({
+          .eq("user_id", user.id)
+          .order("created_at", { ascending: false });
+        if (error) throw error;
+        if (!active) return;
+        setLoadError(false);
+        const enriched = (data || []).map((order) => ({
           ...order,
           order_items: order.order_items?.map((item) => ({
             ...item,
@@ -58,39 +66,38 @@ export default function OrderHistoryPage({ embedded = false, checkingAccess = fa
               null,
           })),
         }));
-        if (active) {
-          setOrders(enriched);
-          const pendingOrders = enriched.filter((order) => order.order_status?.toLowerCase() === "pending");
-          setPaymentRetryByOrder(Object.fromEntries(pendingOrders.map((order) => [order.id, { status: "checking" }])));
+        setOrders(enriched);
+        const pendingOrders = enriched.filter((order) => order.order_status?.toLowerCase() === "pending");
+        setPaymentRetryByOrder(Object.fromEntries(pendingOrders.map((order) => [order.id, { status: "checking" }])));
 
-          const retryChecks = await Promise.all(pendingOrders.map(async (order) => {
-            const { data: paymentData, error: paymentError } = await supabase.functions.invoke("create-paymongo-checkout", {
-              body: { orderId: Number(order.id) },
-            });
-            if (paymentData?.paymentWindowExpired || paymentData?.orderNotPayable) {
-              return [order.id, { status: "expired" }];
-            }
-            if (paymentData?.alreadyPaid || paymentData?.paymentConfirmationPending) {
-              return [order.id, { status: "confirming" }];
-            }
-            if (paymentError || !paymentData?.checkoutUrl?.startsWith("https://checkout.paymongo.com/")) {
-              return [order.id, { status: "unavailable" }];
-            }
-            return [order.id, { status: "available" }];
-          }));
-          if (active) {
-            setPaymentRetryByOrder(Object.fromEntries(retryChecks));
-            acknowledge("orders", enriched);
+        const retryChecks = await Promise.all(pendingOrders.map(async (order) => {
+          const { data: paymentData, error: paymentError } = await supabase.functions.invoke("create-paymongo-checkout", {
+            body: { orderId: Number(order.id) },
+          }).catch(() => ({ data: null, error: true }));
+          if (paymentData?.paymentWindowExpired || paymentData?.orderNotPayable) {
+            return [order.id, { status: "expired" }];
           }
+          if (paymentData?.alreadyPaid || paymentData?.paymentConfirmationPending) {
+            return [order.id, { status: "confirming" }];
+          }
+          if (paymentError || !paymentData?.checkoutUrl?.startsWith("https://checkout.paymongo.com/")) {
+            return [order.id, { status: "unavailable" }];
+          }
+          return [order.id, { status: "available" }];
+        }));
+        if (active) {
+          setPaymentRetryByOrder(Object.fromEntries(retryChecks));
+          acknowledge("orders", enriched);
         }
-      } else if (error) {
-        console.error(error);
+      } catch {
+        if (active) setLoadError(true);
+      } finally {
+        if (active) setLoading(false);
       }
-      if (active) setLoading(false);
     };
     fetchOrders();
     return () => { active = false; };
-  }, [user, acknowledge, checkingAccess]);
+  }, [user, acknowledge, checkingAccess, retry]);
 
   const handleRetryPayment = async (orderId) => {
     setRetryingOrderId(orderId);
@@ -139,6 +146,7 @@ export default function OrderHistoryPage({ embedded = false, checkingAccess = fa
       case "confirmed": return "Confirmed";
       case "ready_for_pickup": return "Ready for pickup";
       case "ready_for_delivery": return "Ready for delivery";
+      case "out_for_delivery": return "Out for delivery";
       case "completed": return "Completed";
       case "cancelled": return "Cancelled";
       case "manual_review": return "On hold · review needed";
@@ -150,12 +158,14 @@ export default function OrderHistoryPage({ embedded = false, checkingAccess = fa
     switch (status?.toLowerCase()) {
       case "completed":
       case "confirmed":
-      case "ready_for_pickup":
-      case "ready_for_delivery": return "order-history__status--success";
-      case "cancelled": return "order-history__status--cancelled";
+      case "ready_for_pickup": return "order-history__status--success";
+      case "processing":
+      case "ready_for_delivery":
+      case "out_for_delivery": return "order-history__status--progress";
+      case "cancelled": return "order-history__status--neutral";
       case "manual_review": return "order-history__status--review";
       case "pending": return "order-history__status--pending";
-      default: return "order-history__status--progress";
+      default: return "order-history__status--neutral";
     }
   };
 
@@ -164,11 +174,11 @@ export default function OrderHistoryPage({ embedded = false, checkingAccess = fa
       {!embedded && <Header />}
       <Content className={`order-history ${embedded ? "order-history--embedded" : "order-history--standalone"}`}>
         <div className="order-history__inner">
-          <header className="order-history__heading">
-            <p className="order-history__eyebrow">YOUR ACCOUNT</p>
-            <h1>Order history</h1>
-            <p>Track and manage all your eyewear orders</p>
-          </header>
+          <AccountSectionHeading
+            title="Order history"
+            description="Track and manage all your eyewear orders."
+            className={embedded ? undefined : "order-history__heading"}
+          />
 
           <div className="order-history__filters" role="tablist" aria-label="Filter orders by status">
             {["All", "Pending", "Processing", "Completed"].map((tab) => (
@@ -177,24 +187,30 @@ export default function OrderHistoryPage({ embedded = false, checkingAccess = fa
                 type="button"
                 role="tab"
                 aria-selected={activeTab === tab}
+                disabled={loadError && !ordersLoading}
                 onClick={() => setActiveTab(tab)}
                 className={activeTab === tab ? "order-history__filter is-active" : "order-history__filter"}
               >
-                {tab} {ordersLoading ? <AccountSkeleton className="account-skeleton-count" width="1rem" /> : <span>({counts[tab]})</span>}
+                {tab} {(ordersLoading || !loadError) && <span>({ordersLoading ? 0 : counts[tab]})</span>}
               </button>
             ))}
           </div>
 
-          {ordersLoading ? <AccountLoading section="orders" /> : filteredOrders.length === 0 ? (
-            <div className="order-history__empty">
-              <h2>{orders.length === 0 ? "No orders yet" : "No orders found"}</h2>
-              <p>{orders.length === 0 ? "Your orders will appear here after checkout." : `No orders match the “${activeTab}” filter.`}</p>
-              <Link to="/shop">Browse frames <span aria-hidden="true">→</span></Link>
-            </div>
+          {ordersLoading ? <AccountLoading section="orders" /> : loadError ? (
+            <AccountMessage title="Could not load orders" onRetry={() => setRetry((count) => count + 1)} />
+          ) : orders.length === 0 ? (
+            <AccountMessage title="No orders yet" description="Your orders will appear here after checkout." to="/shop" actionLabel="Browse frames" />
+          ) : filteredOrders.length === 0 ? (
+            <AccountMessage title="No orders found" description="Try choosing a different order status." actionLabel="Clear filter" onAction={() => setActiveTab("All")} />
           ) : (
             <div className="order-history__list">
               {filteredOrders.map((order) => {
                 const isPickup = order.fulfillment_method === "pickup";
+                const paymentExpired = order.order_status?.toLowerCase() === "pending"
+                  && paymentRetryByOrder[order.id]?.status === "expired";
+                const paymentUnverified = order.order_status === "confirmed" && order.step_statuses?.["2"] !== "Completed";
+                const displayStatus = paymentExpired ? "expired" : paymentUnverified ? "pending" : order.order_status?.toLowerCase();
+                const statusClass = paymentExpired ? "order-history__status--expired" : getStatusClass(displayStatus);
                 const orderItems = order.order_items || [];
                 const totalQuantity = orderItems.reduce(
                   (sum, item) => sum + (item.quantity || 1),
@@ -216,14 +232,15 @@ export default function OrderHistoryPage({ embedded = false, checkingAccess = fa
                         <strong>{formatOrderNumber(order)}</strong>
                         <span>{orderDate}</span>
                       </div>
-                      <span className={`order-history__status ${getStatusClass(order.order_status)}`}>
-                        {order.order_status?.toLowerCase() === "pending" && paymentRetryByOrder[order.id]?.status === "expired"
+                      <span className={`order-history__status ${statusClass}`}>
+                        <StatusIcon status={displayStatus} />
+                        {paymentExpired
                           ? "Payment window expired"
                           : order.order_status?.toLowerCase() === "pending" && ["checking", "confirming"].includes(paymentRetryByOrder[order.id]?.status)
                             ? "Checking payment"
                           : order.order_status?.toLowerCase() === "pending"
                             ? paymentRetryByOrder[order.id]?.status === "unavailable" ? "Payment status unavailable" : "Awaiting payment"
-                            : order.order_status === "confirmed" && order.step_statuses?.["2"] !== "Completed"
+                            : paymentUnverified
                               ? "Payment unverified"
                               : getStatusLabel(order.order_status)}
                       </span>
@@ -259,9 +276,9 @@ export default function OrderHistoryPage({ embedded = false, checkingAccess = fa
                     </div>
 
                     <footer className="order-history__card-footer">
-                      <Link to={`/order-status/${order.id}`} className="order-history__details-link">View details <span aria-hidden="true">→</span></Link>
+                      <Link to={`/order-status/${order.id}`} className="order-history__details-link">View details</Link>
                       {["confirmed", "processing"].includes(order.order_status) && order.step_statuses?.["3"] === "Resubmission needed" && (
-                        <span className="order-history__rx">New prescription copy needed</span>
+                        <span className="order-history__status order-history__status--resubmission"><StatusIcon status="rejected" />New prescription copy needed</span>
                       )}
                       {order.order_status?.toLowerCase() === "pending" && paymentRetryByOrder[order.id]?.status === "available" && (
                         <button

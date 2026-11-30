@@ -25,6 +25,7 @@
 .apo-clinical-record-notes { white-space: pre-wrap; overflow-wrap: anywhere; }
 .apo-clinical-record-files { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
 .apo-clinical-record-files .apo-prescription-file-summary > div { flex: 1; }
+.apo-clinical-record-files .apo-prescriptions-status { justify-self: start; }
 .apo-clinical-record-files button:disabled { opacity: .6; cursor: wait; }
 
 .apo-clinical-header-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }

@@ -1,3 +1,5 @@
+import AccountMessage from "../components/AccountMessage";
+import AccountSectionHeading from "../components/AccountSectionHeading";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import toast from "react-hot-toast";
@@ -42,7 +44,7 @@ function SecurityCard({ disabled }) {
     setSaving(false);
   };
   return <section className="account-panel-card account-profile-subcard">
-    <div className="account-subcard-heading"><div><h3>Security</h3><p>Keep your account protected.</p></div></div>
+    <div className="account-subcard-heading"><div><h2>Security</h2><p>Keep your account protected.</p></div></div>
     {!open ? <div className="account-security-row"><div><small>Password</small><span>••••••••</span></div><button type="button" className="account-text-action" disabled={disabled} onClick={() => setOpen(true)}>Change password →</button></div> : <form className="account-password-form" onSubmit={savePassword}>
       <label>Current password<input type="password" value={currentPassword} onChange={(event) => setCurrentPassword(event.target.value)} autoComplete="current-password" required /></label>
       <label>New password<input type="password" value={newPassword} onChange={(event) => setNewPassword(event.target.value)} autoComplete="new-password" minLength={8} required /></label>
@@ -54,8 +56,8 @@ function SecurityCard({ disabled }) {
 
 function OpticalRecordsCard({ recordCount, loading }) {
   return <section className="account-panel-card account-profile-subcard">
-    <div className="account-subcard-heading"><div><h3>Optical records</h3><p>Your saved prescriptions, together in one place.</p></div></div>
-    <div className="account-optical-row"><span className="account-optical-mark">Rx</span><div>{loading ? <AccountSkeleton width="9rem" /> : <strong>{recordCount ? `${recordCount} saved ${recordCount === 1 ? "record" : "records"}` : "No saved prescriptions"}</strong>}<span>Prescription records saved to your account</span></div></div>
+    <div className="account-subcard-heading"><div><h2>Optical records</h2><p>Your saved prescriptions, together in one place.</p></div></div>
+    <div className="account-optical-row"><span className="account-optical-mark">Rx</span><div>{loading ? <AccountSkeleton width="9rem" /> : <strong>{recordCount === null ? "Prescription count unavailable" : recordCount ? `${recordCount} saved ${recordCount === 1 ? "record" : "records"}` : "No saved prescriptions"}</strong>}<span>Prescription records saved to your account</span></div></div>
     <Link to="/account/prescriptions" className="account-text-action account-optical-link">View records →</Link>
   </section>;
 }
@@ -63,35 +65,41 @@ function OpticalRecordsCard({ recordCount, loading }) {
 export default function AccountProfileSection({ user }) {
   const fallbackName = user?.user_metadata?.full_name || user?.email?.split("@")[0] || "";
   const [form, setForm] = useState({ ...splitName(fallbackName), phone_number: "" });
-  const [profileLoaded, setProfileLoaded] = useState(false);
+  const [profileStatus, setProfileStatus] = useState("loading");
+  const [retry, setRetry] = useState(0);
   const [saving, setSaving] = useState(false);
   const [recordCount, setRecordCount] = useState(0);
-  const profileLoading = !user || !profileLoaded;
+  const profileLoading = !user || profileStatus === "loading";
 
   useEffect(() => {
     let active = true;
     async function loadProfile() {
-      const [{ data: profile, error: profileError }, { count, error: recordsError }] = await Promise.all([
+      setProfileStatus("loading");
+      const [profileResult, recordsResult] = await Promise.allSettled([
         supabase.from("customer_profiles").select("first_name, last_name, phone_number").eq("user_id", user.id).maybeSingle(),
         supabase.from("prescription_records").select("id", { count: "exact", head: true }).eq("user_id", user.id),
       ]);
       if (!active) return;
-      if (profileError) toast.error("Unable to load your profile details.");
-      if (recordsError) toast.error("Unable to load your optical records.");
+      if (profileResult.status === "rejected" || profileResult.value.error) {
+        setProfileStatus("error");
+        return;
+      }
+      const profile = profileResult.value.data;
       if (profile) setForm({ first_name: profile.first_name || "", last_name: profile.last_name || "", phone_number: profile.phone_number || "" });
-      setRecordCount(count || 0);
-      setProfileLoaded(true);
+      const count = recordsResult.status === "fulfilled" && !recordsResult.value.error ? recordsResult.value.count : null;
+      setRecordCount(count);
+      setProfileStatus("ready");
     }
     if (user?.id) loadProfile();
     return () => { active = false; };
-  }, [user?.id]);
+  }, [user?.id, retry]);
 
   const fullName = `${form.first_name} ${form.last_name}`.trim();
   const setField = (event) => setForm((current) => ({ ...current, [event.target.name]: event.target.value }));
 
   const saveProfile = async (event) => {
     event.preventDefault();
-    if (profileLoading || saving) return;
+    if (profileStatus !== "ready" || !user || saving) return;
     if (!form.first_name.trim() || !form.last_name.trim()) return toast.error("Enter your first and last name.");
     setSaving(true);
     const { data: savedProfile, error } = await supabase.from("customer_profiles").update({
@@ -108,21 +116,25 @@ export default function AccountProfileSection({ user }) {
     setSaving(false);
   };
 
-  return <div className="account-profile-content">
-    {profileLoading && <p className="sr-only" role="status">Loading your profile…</p>}
-    <form className="account-panel-card account-profile-details" onSubmit={saveProfile} aria-busy={profileLoading}>
-      <div className="account-profile-card-heading">
-        <div><h2>Personal details</h2><p>Manage your name and contact details.</p></div>
+  return <>
+    <AccountSectionHeading title="Personal details" description="Manage your name and contact details." />
+    {profileStatus === "error" ? (
+      <AccountMessage title="Could not load your profile" onRetry={() => setRetry((count) => count + 1)} />
+    ) : (
+      <div className="account-profile-content">
+        {profileLoading && <p className="sr-only" role="status">Loading your profile…</p>}
+        <form className="account-panel-card account-profile-details" onSubmit={saveProfile} aria-busy={profileLoading}>
+          <div className="account-profile-fields">
+            <ProfileField title="First name" name="first_name" value={form.first_name} onChange={setField} loading={profileLoading} skeletonWidth="6rem" required />
+            <ProfileField title="Last name" name="last_name" value={form.last_name} onChange={setField} loading={profileLoading} skeletonWidth="8rem" required />
+            <ProfileField title="Email address" value={user?.email || ""} loading={profileLoading} skeletonWidth="12rem" readOnly />
+            <ProfileField title="Phone number" name="phone_number" type="tel" value={form.phone_number} onChange={setField} loading={profileLoading} skeletonWidth="9rem" placeholder="Add phone number" />
+          </div>
+          <div className="account-profile-form-footer"><button type="submit" className="account-save-button" disabled={saving || profileLoading}>{saving ? "Saving…" : "Save changes"}</button></div>
+        </form>
+        <div className="account-profile-card-grid"><SecurityCard disabled={!user} /><OpticalRecordsCard recordCount={recordCount} loading={profileLoading} /></div>
+        <section className="account-panel-card account-address-card"><div><h2>Delivery address</h2><p>Add an address to make frame and lens checkout faster.</p><span>No saved delivery address</span></div><button type="button" className="account-secondary-action" disabled title="Address saving is not available yet">Add address +</button></section>
       </div>
-      <div className="account-profile-fields">
-        <ProfileField title="First name" name="first_name" value={form.first_name} onChange={setField} loading={profileLoading} skeletonWidth="6rem" required />
-        <ProfileField title="Last name" name="last_name" value={form.last_name} onChange={setField} loading={profileLoading} skeletonWidth="8rem" required />
-        <ProfileField title="Email address" value={user?.email || ""} loading={profileLoading} skeletonWidth="12rem" readOnly />
-        <ProfileField title="Phone number" name="phone_number" type="tel" value={form.phone_number} onChange={setField} loading={profileLoading} skeletonWidth="9rem" placeholder="Add phone number" />
-      </div>
-      <div className="account-profile-form-footer"><button type="submit" className="account-save-button" disabled={saving || profileLoading}>{saving ? "Saving…" : "Save changes"}</button></div>
-    </form>
-    <div className="account-profile-card-grid"><SecurityCard disabled={!user} /><OpticalRecordsCard recordCount={recordCount} loading={profileLoading} /></div>
-    <section className="account-panel-card account-address-card"><div><h3>Delivery address</h3><p>Add an address to make frame and lens checkout faster.</p><span>No saved delivery address</span></div><button type="button" className="account-secondary-action" disabled title="Address saving is not available yet">Add address +</button></section>
-  </div>;
+    )}
+  </>;
 }

@@ -243,6 +243,9 @@
 }
 
 .pdp-stock {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4em;
   flex: 0 0 auto;
   margin-top: 3px;
   color: #1A1816;
@@ -250,13 +253,12 @@
   white-space: nowrap;
 }
 
-.pdp-stock--available::before {
-  content: "•";
-  margin-right: 4px;
+.pdp-stock--available {
+  color: var(--acebedo-status-positive);
 }
 
 .pdp-stock--unavailable {
-  color: #B8242F;
+  color: var(--acebedo-status-action);
 }
 
 .pdp-price-row {
@@ -744,8 +746,15 @@
 }
 
 .pdp-related-card__bottom span {
-  color: #5C574F;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4em;
+  color: var(--acebedo-status-positive);
   font-size: var(--acebedo-font-sm);
+}
+
+.pdp-related-card__bottom span.is-unavailable {
+  color: var(--acebedo-status-action);
 }
 
 .pdp-related__message {

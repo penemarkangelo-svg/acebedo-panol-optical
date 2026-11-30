@@ -108,7 +108,10 @@ function App() {
         <Route path="/account" element={<Navigate to="/account/profile" replace />} />
         <Route path="/account/:section" element={
           <ProtectedRoute loadingFallback={<AccountPage checkingAccess />}>
-            <HomeRoute loadingFallback={<AccountPage checkingAccess />}>
+            <HomeRoute
+              loadingFallback={<AccountPage checkingAccess />}
+              errorFallback={(retryAccess) => <AccountPage checkingAccess retryAccess={retryAccess} />}
+            >
               <AccountPage />
             </HomeRoute>
           </ProtectedRoute>

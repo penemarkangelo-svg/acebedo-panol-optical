@@ -1,3 +1,4 @@
+import StatusIcon from "../../components/StatusIcon";
 import { useEffect, useMemo, useRef, useState } from "react";
 import toast from "react-hot-toast";
 import {
@@ -295,7 +296,7 @@ export default function AdminStaffManagement() {
                       : visibleStaff.map((person) => <tr key={person.user_id}>
                         <td><strong>{displayName(person)}</strong><small>{person.position || person.phone_number || "Staff profile"}</small></td>
                         <td><span className="apo-staff-role">{roleLabels[person.role] || "Unavailable"}</span></td>
-                        <td><span className={`apo-staff-status${person.employment_status === "active" ? " is-active" : " is-inactive"}`}>{person.employment_status || "Unknown"}</span></td>
+                        <td><span className={`apo-staff-status${person.employment_status === "active" ? " is-active" : " is-inactive"}`}><StatusIcon status={person.employment_status} />{person.employment_status || "Unknown"}</span></td>
                         <td><span className="apo-staff-account">Account linked</span></td>
                         <td>{formatDate(person.created_at)}</td>
                         <td><button type="button" className="apo-staff-view-details" aria-label={`View details for ${displayName(person)}`} onClick={(event) => openMemberDetails(event, person)}><ArrowRightIcon size={15} aria-hidden="true" /></button></td>
@@ -334,7 +335,7 @@ export default function AdminStaffManagement() {
               <section className="apo-staff-drawer-identity">
                 <span className="apo-staff-drawer-avatar">{displayName(selectedMember).charAt(0).toUpperCase()}</span>
                 <span className="apo-staff-drawer-person"><strong>{displayName(selectedMember)}</strong><small>Email address unavailable</small></span>
-                <span className={`apo-staff-status${selectedMember.employment_status === "active" ? " is-active" : " is-inactive"}`}>{selectedMember.employment_status || "Unknown"}</span>
+                <span className={`apo-staff-status${selectedMember.employment_status === "active" ? " is-active" : " is-inactive"}`}><StatusIcon status={selectedMember.employment_status} />{selectedMember.employment_status || "Unknown"}</span>
               </section>
 
               <section className="apo-staff-detail-section"><h3>Personal information</h3><div className="apo-staff-detail-card apo-staff-detail-pair"><div><small>First name</small><strong>{selectedMember.first_name || "—"}</strong></div><div><small>Last name</small><strong>{selectedMember.last_name || "—"}</strong></div></div></section>

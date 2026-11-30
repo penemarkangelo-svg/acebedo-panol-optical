@@ -356,6 +356,16 @@
 
 .vision-test__questionnaire-input { width: 100%; margin-top: 1.4rem; }
 .vision-test__questionnaire-input > div { display: flex; flex-direction: column; gap: 0; }
+.vision-test__questionnaire-fields { display: grid; gap: 1.25rem; }
+.vision-test__questionnaire-field { display: grid; gap: 0.5rem; }
+.vision-test__questionnaire-field label {
+  color: var(--acebedo-text);
+  font: 400 clamp(1.25rem, 2vw, 1.5rem)/1.2 var(--font-brand, Georgia, serif);
+}
+.vision-test__questionnaire-field label span {
+  color: var(--acebedo-text-muted);
+  font: var(--acebedo-font-sm)/1.4 var(--font-body, system-ui, sans-serif);
+}
 
 .vision-test__question-choice {
   display: flex;

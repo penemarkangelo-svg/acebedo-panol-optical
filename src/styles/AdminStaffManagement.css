@@ -38,9 +38,9 @@
 .apo-staff-table td:first-child strong { color: #1A1816; font-size: 12px; font-weight: 650; }
 .apo-staff-table td:first-child small { margin-top: 3px; color: #5C574F; font-size: 11px; }
 .apo-staff-role { color: #5C574F; text-transform: capitalize; }
-.apo-staff-status { display: inline-flex; padding: 4px 8px; border: 1px solid #ddd9cf; border-radius: 10px; background: #f2f1ed; color: #5C574F; font-size: 11px; text-transform: capitalize; }
-.apo-staff-status.is-active { border-color: #c6ddcb; background: #eff7ef; color: #276746; }
-.apo-staff-status.is-inactive { background: #efede8; color: #5C574F; }
+.apo-staff-status { display: inline-flex; align-items: center; gap: 0.4em; padding: 4px 8px; border: 1px solid var(--acebedo-status-neutral-border); border-radius: 10px; background: var(--acebedo-status-neutral-bg); color: var(--acebedo-status-neutral); font-size: 11px; text-transform: capitalize; }
+.apo-staff-status.is-active { border-color: var(--acebedo-status-positive-border); background: var(--acebedo-status-positive-bg); color: var(--acebedo-status-positive); }
+.apo-staff-status.is-inactive { border-color: var(--acebedo-status-neutral-border); background: var(--acebedo-status-neutral-bg); color: var(--acebedo-status-neutral); }
 .apo-staff-account { color: #5C574F; font-size: 11px; }
 .apo-staff-table-message { height: 96px; color: #5C574F !important; text-align: center; }
 .apo-staff-view-details { display: grid; width: 44px; height: 44px; place-items: center; border: 0; border-radius: 4px; background: transparent; color: #5C574F; cursor: pointer; }

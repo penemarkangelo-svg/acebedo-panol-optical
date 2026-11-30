@@ -1,3 +1,4 @@
+import StatusIcon from "../components/StatusIcon";
 import { useEffect, useState } from "react";
 import { Link, useLocation, useParams, useSearchParams } from "react-router-dom";
 import { supabase } from "../lib/supabaseClient";
@@ -301,7 +302,7 @@ export default function OrderConfirmationPage() {
   const canResumePayment = status === "pending" && paymentRetryAvailability === "available";
   const checkoutWasInterrupted = ["cancelled", "interrupted"].includes(paymentReturn);
   let banner = {
-    tone: "success",
+    tone: "progress",
     icon: <FaCheckCircle aria-hidden="true" />,
     title: "Your order is being prepared",
     description: "Payment is confirmed. We’ll update this page as your order moves through the clinic.",
@@ -339,7 +340,7 @@ export default function OrderConfirmationPage() {
       description: `${reason} ${paymentMessage}`,
     };
   } else if (status === "manual_review") {
-    banner = { tone: "checking", icon: <FaClock aria-hidden="true" />, title: isPaid ? "Payment received · Order on hold" : "Order on hold", description: "The clinic will review this order before preparing it. Please wait for an update." };
+    banner = { tone: "review", icon: <FaClock aria-hidden="true" />, title: isPaid ? "Payment received · Order on hold" : "Order on hold", description: "The clinic will review this order before preparing it. Please wait for an update." };
   } else if (!isPaid) {
     banner = { tone: "checking", icon: <FaClock aria-hidden="true" />, title: "Payment verification unavailable", description: "Contact the clinic if you completed payment for this order." };
   } else if (status === "confirmed") {
@@ -348,9 +349,9 @@ export default function OrderConfirmationPage() {
       : "Track this order to see when it’s out for delivery.";
     banner = { tone: "success", icon: <FaCheckCircle aria-hidden="true" />, title: "Payment received", description: `PayMongo confirmed your payment of ${formatPrice(order.total)} for order ${orderReference}. ${nextUpdate}` };
   } else if (status === "ready_for_pickup") {
-    banner = { tone: "success", icon: <FaStore aria-hidden="true" />, title: "Your order is ready for pickup", description: "Your order is ready at the Rosario Branch." };
+    banner = { tone: "success", icon: <StatusIcon status="ready_for_pickup" />, title: "Your order is ready for pickup", description: "Your order is ready at the Rosario Branch." };
   } else if (status === "ready_for_delivery" || status === "out_for_delivery") {
-    banner = { tone: "success", icon: <FaTruck aria-hidden="true" />, title: "Your order is on its way", description: "Your delivery order is moving through its final step." };
+    banner = { tone: "progress", icon: <FaTruck aria-hidden="true" />, title: "Your order is on its way", description: "Your delivery order is moving through its final step." };
   } else if (status === "completed") {
     banner = { tone: "success", icon: <FaCheckCircle aria-hidden="true" />, title: "Order completed", description: "Your order has been fulfilled. Thank you for choosing Acebedo Panol Optical." };
   }
@@ -368,6 +369,11 @@ export default function OrderConfirmationPage() {
   if (isPaid && currentReview?.status === "validated") normalizedStepStatuses["3"] = "Completed";
   if (isPaid && currentReview?.status === "pending_review") normalizedStepStatuses["3"] = "Pending";
   if (needsReplacement) normalizedStepStatuses["3"] = "Resubmission needed";
+  const prescriptionStatus = status === "cancelled" ? { label: "Review closed", tone: "", status: "closed" }
+    : needsReplacement ? { label: "Resubmission needed", tone: "is-rejected", status: "rejected" }
+    : normalizedStepStatuses["3"] === "Completed" ? { label: "Verified", tone: "is-verified", status: "verified" }
+    : !isPaid ? { label: "Waiting for payment", tone: "is-waiting", status: "pending" }
+    : { label: "Awaiting optometrist review", tone: "is-review", status: "pending_review" };
   const paymentProgressLabel = paymentRetryAvailability === "available"
     ? "Awaiting payment"
     : paymentRetryAvailability === "expired"
@@ -377,6 +383,12 @@ export default function OrderConfirmationPage() {
         : paymentRetryAvailability === "unavailable"
           ? "Status unavailable"
           : "Checking status";
+  const paymentStatus = status === "pending"
+    ? { label: paymentProgressLabel, tone: paymentRetryAvailability === "expired" ? "expired" : paymentRetryAvailability === "unavailable" ? "unknown" : "pending" }
+    : status === "cancelled" ? { label: closedPaymentLabel, tone: closedPaymentStatus === "failed" ? "failed" : closedPaymentStatus === "paid" ? "paid" : "closed" }
+    : isPaid ? { label: "Paid", tone: "paid" }
+    : status === "manual_review" ? { label: "Under review", tone: "manual_review" }
+    : { label: "Unverified", tone: "unknown" };
   const paymentNeedsCheck = ["checking", "confirming"].includes(paymentRetryAvailability);
   if (status === "pending") {
     normalizedStepStatuses["1"] = "Completed";
@@ -467,7 +479,12 @@ export default function OrderConfirmationPage() {
                 </dl>
                 <div className="order-details__payment-line">
                   <div><span>Payment method</span><strong>QR Ph</strong></div>
-                  <div><span>Payment status</span><strong className={`order-details__payment-status order-details__payment-status--${status === "pending" ? paymentRetryAvailability === "unavailable" ? "unknown" : "pending" : closedPaymentStatus === "paid" ? "paid" : status === "manual_review" ? "review" : status === "cancelled" ? "cancelled" : "unknown"}`}>{status === "pending" ? paymentProgressLabel : status === "cancelled" ? closedPaymentLabel : isPaid ? "Paid" : status === "manual_review" ? "Under review" : "Unverified"}</strong></div>
+                  <div>
+                    <span>Payment status</span>
+                    <strong className={`order-details__payment-status order-details__payment-status--${paymentStatus.tone}`}>
+                      <StatusIcon status={paymentStatus.tone} />{paymentStatus.label}
+                    </strong>
+                  </div>
                 </div>
               </section>
               <section className="order-details__panel order-details__fulfillment">
@@ -539,7 +556,7 @@ export default function OrderConfirmationPage() {
 
               {hasPrescription && (
                 <section className="order-details__panel order-details__prescription">
-                  <div className="order-details__panel-heading"><div><p className="order-details__eyebrow">PRESCRIPTION</p><h2>{needsReplacement ? "New prescription copy needed" : "Prescription submitted"}</h2></div><span className="order-details__prescription-status">{status === "cancelled" ? "Review closed" : needsReplacement ? "Resubmission needed" : normalizedStepStatuses["3"] === "Completed" ? "Verified" : !isPaid ? "Waiting for payment" : "Awaiting optometrist review"}</span></div>
+                  <div className="order-details__panel-heading"><div><p className="order-details__eyebrow">PRESCRIPTION</p><h2>{needsReplacement ? "New prescription copy needed" : "Prescription submitted"}</h2></div><span className={`order-details__prescription-status ${prescriptionStatus.tone}`}><StatusIcon status={prescriptionStatus.status} />{prescriptionStatus.label}</span></div>
                   {needsReplacement ? (
                     <>
                       <p>{currentReview.review_notes || "Please send a new copy of your prescription for this order."}</p>

@@ -1,3 +1,4 @@
+import StatusIcon from "../../components/StatusIcon";
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { RefreshCw } from "lucide-react";
@@ -184,7 +185,7 @@ export default function AdminDashboard() {
           <section className="apo-dashboard-panel apo-table-panel">
             <div className="apo-panel-heading"><div><h2>Recent orders</h2><p>Most recently received</p></div><Link to="/admin/orders" className="apo-panel-link">All orders <ArrowRightIcon size={14} /></Link></div>
             <div className="apo-dashboard-table-wrap" role="region" aria-label="Recent orders table" tabIndex="0"><table className="apo-dashboard-table"><thead><tr><th>Order</th><th>Customer</th><th>Amount</th><th>Status</th><th>Received</th></tr></thead><tbody>
-              {visibleOrders.map((order) => <tr key={order.id}><td>#{order.id}</td><td>{order.customer_name || "Customer"}</td><td>{money.format(Number(order.total || 0))}</td><td><span className={`apo-status-pill apo-status-pill--${(order.order_status || "unknown").toLowerCase().replaceAll("_", "-")}`}>{(order.order_status || "Unknown").replaceAll("_", " ")}</span></td><td>{formatRelativeTime(order.created_at)}</td></tr>)}
+              {visibleOrders.map((order) => <tr key={order.id}><td>#{order.id}</td><td>{order.customer_name || "Customer"}</td><td>{money.format(Number(order.total || 0))}</td><td><span className={`apo-status-pill apo-status-pill--${(order.order_status || "unknown").toLowerCase().replaceAll("_", "-")}`}><StatusIcon status={order.order_status} />{(order.order_status || "Unknown").replaceAll("_", " ")}</span></td><td>{formatRelativeTime(order.created_at)}</td></tr>)}
               {!loading && failures.orders && <tr><td colSpan="5" className="apo-dashboard-table-empty">Order information is unavailable right now.</td></tr>}
               {!loading && !failures.orders && visibleOrders.length === 0 && <tr><td colSpan="5" className="apo-dashboard-table-empty">{normalizedSearch ? "No matching orders in the recent list." : "No orders to display."}</td></tr>}
               {loading && <tr><td colSpan="5" className="apo-dashboard-table-empty">Loading recent orders…</td></tr>}

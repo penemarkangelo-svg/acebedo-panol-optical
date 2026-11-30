@@ -1,6 +1,8 @@
+import AccountMessage from "../components/AccountMessage";
+import AccountSectionHeading from "../components/AccountSectionHeading";
+import StatusIcon from "../components/StatusIcon";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import toast from "react-hot-toast";
 import { useAuth } from "../context/AuthContext";
 import { useAccountUpdates } from "../context/AccountUpdatesContext";
 import { supabase } from "../lib/supabaseClient";
@@ -17,14 +19,18 @@ export default function MyAppointmentsPage({ embedded = false, checkingAccess = 
   const [appointments, setAppointments] = useState([]);
   const [checkoutVisits, setCheckoutVisits] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
+  const [retry, setRetry] = useState(0);
   const Content = embedded ? "div" : "main";
 
   useEffect(() => {
     if (!userId) return;
     let active = true;
+    let latestRequest = 0;
     async function loadAppointments() {
+      const request = ++latestRequest;
       setLoading(true);
-      const [{ data, error }, { data: eligibleVisits }] = await Promise.all([
+      const [appointmentsResult, visitsResult] = await Promise.allSettled([
         supabase.from("appointments")
           .select("id, appointment_date, appointment_time, status")
           .eq("user_id", userId)
@@ -32,28 +38,45 @@ export default function MyAppointmentsPage({ embedded = false, checkingAccess = 
           .order("appointment_time", { ascending: false }),
         supabase.rpc("customer_visit_checkouts"),
       ]);
-      if (!active) return;
-      setCheckoutVisits({ userId, ids: new Set((eligibleVisits || []).map((visit) => visit.id)) });
-      if (error) toast.error("Unable to load appointments.");
-      else {
-        setAppointments(data || []);
-        acknowledge("appointments", data || []);
+      if (!active || request !== latestRequest) return;
+      const appointments = appointmentsResult.status === "fulfilled" ? appointmentsResult.value : null;
+      const failed = !appointments || Boolean(appointments.error);
+      setLoadError(failed);
+      if (!failed) {
+        const rows = appointments.data || [];
+        const eligibleVisits = visitsResult.status === "fulfilled" ? visitsResult.value.data : null;
+        setCheckoutVisits({ userId, ids: new Set((eligibleVisits || []).map((visit) => visit.id)) });
+        setAppointments(rows);
+        acknowledge("appointments", rows);
       }
       setLoading(false);
     }
     loadAppointments();
     window.addEventListener("focus", loadAppointments);
     return () => { active = false; window.removeEventListener("focus", loadAppointments); };
-  }, [userId, acknowledge]);
+  }, [userId, acknowledge, retry]);
 
   return (
     <div className={`appointment-page appointment-my-page${embedded ? " appointment-my-page--embedded" : ""}`}>
       {!embedded && <Header />}
       <Content className={`appointment-my-main${embedded ? " appointment-my-main--embedded" : ""}`}>
-        <p className="appointment-eyebrow">Appointments</p>
-        <div className="appointment-my-title-row"><div><h1>Appointments</h1><p>Review your upcoming and past visits.</p></div><Link className="appointment-primary-button" to="/appointments/book">Book an Appointment <span>→</span></Link></div>
-        {checkingAccess || loading ? <AccountLoading section="appointments" /> : appointments.length === 0 ? (
-          <section className="appointment-empty-card"><h2>No appointments yet</h2><p>Choose a date and time for your eye examination.</p><Link className="appointment-primary-button" to="/appointments/book">Book an Appointment <span>→</span></Link></section>
+        {!embedded && <p className="appointment-eyebrow">Appointments</p>}
+        <AccountSectionHeading
+          title="Appointments"
+          description="Review your upcoming and past visits."
+          className={embedded ? undefined : "appointment-my-title-row"}
+        >
+          <Link className="appointment-primary-button" to="/appointments/book">Book an Appointment <span>→</span></Link>
+        </AccountSectionHeading>
+        {checkingAccess || loading ? <AccountLoading section="appointments" /> : loadError ? (
+          <AccountMessage title="Could not load appointments" onRetry={() => setRetry((count) => count + 1)} />
+        ) : appointments.length === 0 ? (
+          <AccountMessage
+            title="No appointments yet"
+            description="Choose a date and time for your eye examination."
+            to="/appointments/book"
+            actionLabel="Book an appointment"
+          />
         ) : (
           <div className="appointment-list">
             {appointments.map((appointment) => (
@@ -61,7 +84,7 @@ export default function MyAppointmentsPage({ embedded = false, checkingAccess = 
                 <div className="appointment-list-date"><span>{new Intl.DateTimeFormat("en-US", { month: "short" }).format(new Date(`${appointment.appointment_date}T00:00:00`))}</span><strong>{new Date(`${appointment.appointment_date}T00:00:00`).getDate()}</strong></div>
                 <div className="appointment-list-info"><h2>{APPOINTMENT_TYPE}</h2><p>{formatAppointmentDate(appointment.appointment_date)} · {formatAppointmentTime(appointment.appointment_time)}</p><small>{getAppointmentReference(appointment)}</small></div>
                 <div className="appointment-list-actions">
-                  <span className={`appointment-status-badge appointment-status-${appointment.status}`}>{getStatusLabel(appointment.status)}</span>
+                  <span className={`appointment-status-badge appointment-status-${appointment.status}`}><StatusIcon status={appointment.status} />{getStatusLabel(appointment.status)}</span>
                   <Link to={`/appointments/confirmation/${appointment.id}`}>View details</Link>
                   {checkoutVisits?.userId === userId && checkoutVisits?.ids.has(appointment.id) && <Link to="/shop">Shop prescription eyewear</Link>}
                 </div>

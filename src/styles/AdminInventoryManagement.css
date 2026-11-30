@@ -61,11 +61,10 @@
 .apo-inventory-number.is-available { color: #1A1816; font-weight: 700; }
 .apo-inventory-threshold-value { color: #1A1816; font-size: 11px; }
 .apo-inventory-threshold-value small { display: block; margin-top: 2px; color: #5C574F; font-size: 10px; }
-.apo-inventory-status { display: inline-flex; align-items: center; gap: 5px; padding: 4px 7px; border: 1px solid #ddd9cf; border-radius: 10px; background: #efede8; color: #5C574F; font-size: 10px; }
-.apo-inventory-status::before { width: 6px; height: 6px; border-radius: 50%; background: currentColor; content: ""; }
-.apo-inventory-status.is-available { border-color: #c6ddcb; background: #eff7ef; color: #276746; }
-.apo-inventory-status.is-low { border-color: #e8d9b8; background: #fbf3e5; color: #805e22; }
-.apo-inventory-status.is-out { border-color: #eac8c6; background: #fbefee; color: #a92727; }
+.apo-inventory-status { display: inline-flex; align-items: center; gap: 5px; padding: 4px 7px; border: 1px solid var(--acebedo-status-neutral-border); border-radius: 10px; background: var(--acebedo-status-neutral-bg); color: var(--acebedo-status-neutral); font-size: 10px; }
+.apo-inventory-status.is-available { border-color: var(--acebedo-status-positive-border); background: var(--acebedo-status-positive-bg); color: var(--acebedo-status-positive); }
+.apo-inventory-status.is-low { border-color: var(--acebedo-status-waiting-border); background: var(--acebedo-status-waiting-bg); color: var(--acebedo-status-waiting); }
+.apo-inventory-status.is-out { border-color: var(--acebedo-status-action-border); background: var(--acebedo-status-action-bg); color: var(--acebedo-status-action); }
 .apo-inventory-table-message { height: 110px; color: #5C574F !important; text-align: center; }
 .apo-inventory-footer { display: flex; justify-content: space-between; gap: 12px; padding-top: 9px; color: #5C574F; font-size: 11px; }
 .apo-inventory-note { margin: -4px 0 0; color: #5C574F; font-size: 11px; }

@@ -26,11 +26,10 @@
 .apo-payments-table td > strong { color: #1A1816; font-size: 12px; font-weight: 650; }
 .apo-payments-table td > small { margin-top: 4px; color: #5C574F; font-size: 10px; }
 .apo-payments-table .apo-payments-amount { color: #1A1816; font-weight: 650; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.apo-payments-status { display: inline-flex; align-items: center; gap: 5px; padding: 4px 7px; border: 1px solid #ddd9cf; border-radius: 12px; background: #f1efea; color: #5C574F; font-size: 10px; white-space: nowrap; }
-.apo-payments-status.is-pending { border-color: #ead9b5; background: #fbf4e6; color: #805e22; }
-.apo-payments-status.is-paid { border-color: #c8dece; background: #eff7f0; color: #316746; }
-.apo-payments-status.is-failed, .apo-payments-status.is-cancelled { border-color: #e8cfcc; background: #fbf0ef; color: #9e3832; }
-.apo-payments-status.is-unknown { border-color: #ddd9cf; background: #f1efea; color: #5C574F; }
+.apo-payments-status { display: inline-flex; align-items: center; gap: 5px; padding: 4px 7px; border: 1px solid var(--acebedo-status-neutral-border); border-radius: 12px; background: var(--acebedo-status-neutral-bg); color: var(--acebedo-status-neutral); font-size: 10px; white-space: nowrap; }
+.apo-payments-status.is-pending { border-color: var(--acebedo-status-waiting-border); background: var(--acebedo-status-waiting-bg); color: var(--acebedo-status-waiting); }
+.apo-payments-status.is-paid { border-color: var(--acebedo-status-positive-border); background: var(--acebedo-status-positive-bg); color: var(--acebedo-status-positive); }
+.apo-payments-status.is-failed, .apo-payments-status.is-expired { border-color: var(--acebedo-status-action-border); background: var(--acebedo-status-action-bg); color: var(--acebedo-status-action); }
 .apo-payments-view { display: inline-flex; align-items: center; gap: 5px; padding: 5px 0; border: 0; background: transparent; color: #356b5a; font: inherit; font-size: 11px; font-weight: 600; cursor: pointer; white-space: nowrap; }
 .apo-payments-view:hover { color: var(--apo-admin-brand, #b3131b); text-decoration: underline; }
 .apo-payments-table-message { height: 150px; color: #5C574F !important; text-align: center; }
@@ -54,10 +53,10 @@
 .apo-payment-detail-section { padding: 0 0 15px; margin-bottom: 14px; border-bottom: 1px solid #e2ded6; }
 .apo-payment-section-heading { display: flex; align-items: center; gap: 7px; margin-bottom: 10px; color: #5C574F; }
 .apo-payment-section-heading h3 { margin: 0; color: #1A1816; font-size: 13px; font-weight: 700; }
-.apo-payment-detail-status { display: flex; align-items: center; gap: 9px; padding: 11px; border: 1px solid #ddd9cf; border-radius: 4px; background: #f1efea; color: #5C574F; }
-.apo-payment-detail-status.is-pending { border-color: #ead9b5; background: #fbf4e6; color: #805e22; }
-.apo-payment-detail-status.is-paid { border-color: #c8dece; background: #eff7f0; color: #316746; }
-.apo-payment-detail-status.is-failed, .apo-payment-detail-status.is-cancelled { border-color: #e8cfcc; background: #fbf0ef; color: #9e3832; }
+.apo-payment-detail-status { display: flex; align-items: center; gap: 9px; padding: 11px; border: 1px solid var(--acebedo-status-neutral-border); border-radius: 4px; background: var(--acebedo-status-neutral-bg); color: var(--acebedo-status-neutral); }
+.apo-payment-detail-status.is-pending { border-color: var(--acebedo-status-waiting-border); background: var(--acebedo-status-waiting-bg); color: var(--acebedo-status-waiting); }
+.apo-payment-detail-status.is-paid { border-color: var(--acebedo-status-positive-border); background: var(--acebedo-status-positive-bg); color: var(--acebedo-status-positive); }
+.apo-payment-detail-status.is-failed, .apo-payment-detail-status.is-expired { border-color: var(--acebedo-status-action-border); background: var(--acebedo-status-action-bg); color: var(--acebedo-status-action); }
 .apo-payment-detail-status > div { display: grid; gap: 3px; }
 .apo-payment-detail-status strong { font-size: 12px; }
 .apo-payment-detail-status small { color: inherit; font-size: 10px; opacity: .86; }
@@ -68,7 +67,7 @@
 .apo-payment-detail-grid .apo-payment-amount { font-size: 16px; font-weight: 700; }
 .apo-payment-detail-grid .apo-payment-reference-field { grid-column: 1 / -1; }
 .apo-payment-capitalize { text-transform: capitalize; }
-.apo-payment-hold-note { display: flex; gap: 8px; margin-bottom: 16px; padding: 11px; border: 1px solid #ead9b5; border-radius: 4px; background: #fbf4e6; color: #75551f; }
+.apo-payment-hold-note { display: flex; gap: 8px; margin-bottom: 16px; padding: 11px; border: 1px solid var(--acebedo-status-review-border); border-radius: 4px; background: var(--acebedo-status-review-bg); color: var(--acebedo-status-review); }
 .apo-payment-hold-note svg { flex: 0 0 auto; margin-top: 1px; }
 .apo-payment-hold-note p { margin: 0; font-size: 11px; line-height: 1.5; }
 .apo-payment-hold-note strong { display: block; margin-bottom: 2px; font-size: 12px; }
