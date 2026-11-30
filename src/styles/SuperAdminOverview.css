@@ -146,7 +146,7 @@
 .apo-super-breakdown ul { display: grid; list-style: none; margin: 0; padding: 0; }
 .apo-super-breakdown li {
   display: grid;
-  grid-template-columns: 8px minmax(0, 1fr) minmax(2ch, auto) minmax(5ch, auto);
+  grid-template-columns: 1em minmax(0, 1fr) minmax(2ch, auto) minmax(5ch, auto);
   align-items: center;
   gap: 7px;
   padding-block: 6px;
@@ -154,7 +154,7 @@
   line-height: 1.35;
 }
 .apo-super-breakdown li + li { border-top: 1px solid #eeeae3; }
-.apo-super-breakdown li i { width: 8px; height: 8px; border-radius: 50%; }
+.apo-super-breakdown li > span:first-child { display: inline-flex; }
 .apo-super-breakdown li strong, .apo-super-breakdown li small { text-align: right; font-variant-numeric: tabular-nums; }
 .apo-super-breakdown li small { color: var(--apo-admin-muted, #5c574f); font-size: 11px; }
 
@@ -175,7 +175,12 @@
 .apo-super-table { width: 100%; margin-top: 13px; border-collapse: collapse; font-size: 13px; text-align: left; }
 .apo-super-table th, .apo-super-table td { padding: 9px 12px 9px 0; border-top: 1px solid #eeeae3; }
 .apo-super-table thead { color: var(--apo-admin-muted, #5c574f); }
-.apo-super-order-status { text-transform: capitalize; }
+.apo-super-order-status > span { display: inline-flex; align-items: center; gap: 0.4em; }
+.apo-super-order-status { text-transform: capitalize; color: var(--acebedo-status-neutral); }
+.apo-super-order-status:is([data-order-status="confirmed"], [data-order-status="completed"], [data-order-status="ready_for_pickup"]) { color: var(--acebedo-status-positive); }
+.apo-super-order-status[data-order-status="pending"] { color: var(--acebedo-status-waiting); }
+.apo-super-order-status:is([data-order-status="processing"], [data-order-status="ready_for_delivery"], [data-order-status="out_for_delivery"]) { color: var(--acebedo-status-progress); }
+.apo-super-order-status[data-order-status="manual_review"] { color: var(--acebedo-status-review); }
 .apo-super-top-products { display: grid; list-style: none; margin: 13px 0 0; padding: 0; }
 .apo-super-top-products li { display: flex; justify-content: space-between; gap: 14px; padding-block: 9px; border-top: 1px solid #eeeae3; font-size: 13px; }
 .apo-super-top-products strong { flex: none; }

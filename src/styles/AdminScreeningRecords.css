@@ -29,9 +29,9 @@
 .apo-screenings-table td > strong, .apo-screenings-table td > small { display: block; }
 .apo-screenings-table td > strong { color: #1A1816; font-size: 12px; font-weight: 650; }
 .apo-screenings-table td > small { display: flex; align-items: center; gap: 4px; margin-top: 4px; color: #5C574F; font-size: 10px; }
-.apo-screenings-visit-status { display: inline-flex; width: fit-content; align-items: center; margin-top: 5px; padding: 3px 7px; border: 1px solid #ddd9cf; border-radius: 10px; background: #f1efea; color: #5C574F; font-size: 10px; }
-.apo-screenings-visit-status.is-confirmed { border-color: #c8dece; background: #eff7f0; color: #316746; }
-.apo-screenings-visit-status.is-completed { border-color: #d6d1c6; background: #f2f0ec; color: #5C574F; }
+.apo-screenings-visit-status { display: inline-flex; width: fit-content; align-items: center; gap: 0.4em; margin-top: 5px; padding: 3px 7px; border: 1px solid var(--acebedo-status-neutral-border); border-radius: 10px; background: var(--acebedo-status-neutral-bg); color: var(--acebedo-status-neutral); font-size: 10px; }
+.apo-screenings-visit-status.is-confirmed { border-color: var(--acebedo-status-positive-border); background: var(--acebedo-status-positive-bg); color: var(--acebedo-status-positive); }
+.apo-screenings-visit-status.is-completed { border-color: var(--acebedo-status-positive-border); background: var(--acebedo-status-positive-bg); color: var(--acebedo-status-positive); }
 .apo-screenings-view { display: inline-flex; align-items: center; gap: 5px; padding: 5px 0; border: 0; background: transparent; color: #356b5a; font: inherit; font-size: 11px; font-weight: 600; cursor: pointer; white-space: nowrap; }
 .apo-screenings-view:hover { color: var(--apo-admin-brand, #b3131b); text-decoration: underline; }
 .apo-screenings-table-message { height: 140px; color: #5C574F !important; text-align: center; }
@@ -69,7 +69,7 @@
 .apo-screening-eyes article > span { display: block; color: #5C574F; font-size: 10px; }
 .apo-screening-eyes article > strong { display: block; margin-top: 5px; color: #1A1816; font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .apo-screening-eyes article > p { margin: 6px 0 0; color: #5C574F; font-size: 11px; line-height: 1.45; }
-.apo-screening-finding-flag { display: inline-flex; margin-top: 5px; padding: 3px 6px; border-radius: 9px; background: #fbf4e6; color: #805e22; font-size: 10px; }
+.apo-screening-finding-flag { display: inline-flex; align-items: center; gap: 0.4em; margin-top: 5px; padding: 3px 6px; border-radius: 9px; background: #fbf4e6; color: #805e22; font-size: 10px; }
 .apo-screening-result-notes { display: grid; gap: 4px; padding-left: 17px; margin: 8px 0 0; color: #5C574F; font-size: 10px; line-height: 1.45; }
 .apo-screening-no-findings { padding: 12px; border: 1px solid #e2ded6; border-radius: 4px; color: #5C574F; font-size: 11px; }
 .apo-screening-calibration { margin: 7px 0 0; color: #5C574F; font-size: 10px; }

@@ -36,9 +36,9 @@
 .apo-products-product-cell strong { overflow: hidden; color: #1A1816; font-size: 12px; font-weight: 650; text-overflow: ellipsis; }
 .apo-products-id { color: #5C574F !important; font-variant-numeric: tabular-nums; }
 .apo-products-price { color: #1A1816 !important; font-variant-numeric: tabular-nums; font-weight: 650; }
-.apo-products-availability { display: inline-flex; padding: 4px 8px; border: 1px solid #ddd9cf; border-radius: 10px; background: #efede8; color: #5C574F; font-size: 11px; }
-.apo-products-availability.is-available { border-color: #c6ddcb; background: #eff7ef; color: #276746; }
-.apo-products-availability.is-unavailable { border-color: #e5d6b8; background: #fbf3e5; color: #805e22; }
+.apo-products-availability { display: inline-flex; align-items: center; gap: 0.4em; padding: 4px 8px; border: 1px solid var(--acebedo-status-neutral-border); border-radius: 10px; background: var(--acebedo-status-neutral-bg); color: var(--acebedo-status-neutral); font-size: 11px; }
+.apo-products-availability.is-available { border-color: var(--acebedo-status-positive-border); background: var(--acebedo-status-positive-bg); color: var(--acebedo-status-positive); }
+.apo-products-availability.is-unavailable { border-color: var(--acebedo-status-action-border); background: var(--acebedo-status-action-bg); color: var(--acebedo-status-action); }
 .apo-products-actions { display: flex; align-items: center; gap: 9px; }
 .apo-products-actions a, .apo-products-actions button { padding: 0; border: 0; background: none; color: #5C574F; font: inherit; font-size: 11px; text-decoration: none; cursor: pointer; }
 .apo-products-actions a:hover { color: var(--apo-admin-brand); text-decoration: underline; }

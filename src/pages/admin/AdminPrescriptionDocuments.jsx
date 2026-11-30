@@ -1,10 +1,10 @@
+import StatusIcon from "../../components/StatusIcon";
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import toast from "react-hot-toast";
 import {
   AlertCircle,
   ArrowRight,
-  CheckCircle2,
   Clock3,
   Download,
   FileImage,
@@ -30,9 +30,9 @@ const REVIEW_FILTERS = [
 ];
 
 const REVIEW_DISPLAY = {
-  pending_review: { label: "Awaiting Optometrist", shortLabel: "Awaiting review", tone: "pending", icon: Clock3 },
-  validated: { label: "Verified by Optometrist", shortLabel: "Verified", tone: "verified", icon: CheckCircle2 },
-  rejected: { label: "Resubmission needed", shortLabel: "Resubmission", tone: "rejected", icon: AlertCircle },
+  pending_review: { label: "Awaiting Optometrist", shortLabel: "Awaiting review", tone: "pending", status: "pending_review" },
+  validated: { label: "Verified by Optometrist", shortLabel: "Verified", tone: "verified", status: "verified" },
+  rejected: { label: "Resubmission needed", shortLabel: "Resubmission needed", tone: "rejected", status: "rejected" },
 };
 
 function formatDate(value) {
@@ -50,7 +50,6 @@ function DocumentPreview({ document, onClose, reviewMode, onReviewSaved, onRevie
   const [error, setError] = useState(false);
   const [history, setHistory] = useState(null);
   const isImage = document.mime_type?.startsWith("image/");
-  const StatusIcon = REVIEW_DISPLAY[document.status]?.icon || FileText;
 
   useEffect(() => {
     let cancelled = false;
@@ -123,7 +122,7 @@ function DocumentPreview({ document, onClose, reviewMode, onReviewSaved, onRevie
           <section className="apo-prescription-detail-section">
             <div className="apo-prescription-section-heading"><ShieldCheck size={16} /><h3>Optometrist review</h3></div>
             <div className={`apo-prescription-review-state is-${REVIEW_DISPLAY[document.status]?.tone || "unknown"}`}>
-              <StatusIcon size={17} />
+              <StatusIcon status={REVIEW_DISPLAY[document.status]?.status} size={17} />
               <div><strong>{REVIEW_DISPLAY[document.status]?.label || "Status unavailable"}</strong><small>{document.reviewed_at ? `Reviewed ${formatDate(document.reviewed_at)}` : "Review status is managed by an Optometrist."}</small></div>
             </div>
             {reviewMode && document.review_notes && <p className="apo-prescription-permission-note">Reason shared with customer: {document.review_notes}</p>}
@@ -350,14 +349,13 @@ export default function AdminPrescriptionDocuments({ reviewMode = false }) {
             : loadError ? <tr><td className="apo-prescriptions-table-message is-error" colSpan={columnCount}><AlertCircle size={17} /> Document records could not be loaded. Refresh to try again.</td></tr>
               : filteredDocuments.length === 0 ? <tr><td className="apo-prescriptions-table-message" colSpan={columnCount}><FileText size={18} /> No prescription documents match these filters.</td></tr>
                 : filteredDocuments.map((document) => {
-                  const review = REVIEW_DISPLAY[document.status] || { label: "Status unavailable", shortLabel: "Unavailable", tone: "unknown", icon: AlertCircle };
-                  const StatusIcon = review.icon;
+                  const review = REVIEW_DISPLAY[document.status] || { label: "Status unavailable", shortLabel: "Unavailable", tone: "unknown" };
                   return <tr key={document.id}>
                     <td><strong>{orderReference(document.order_id)}</strong>{!reviewMode && <small>{document.order?.order_status?.replaceAll("_", " ") || "Order details unavailable"}</small>}</td>
                     {!reviewMode && <td><strong>{document.order?.customer_name || "Customer details unavailable"}</strong><small>{document.order?.email || "Email not provided"}</small></td>}
                     <td><span className="apo-prescriptions-file-name">{document.mime_type?.startsWith("image/") ? <FileImage size={15} /> : <FileText size={15} />}{document.original_filename || "Uploaded document"}</span><small>{document.mime_type || "File type unavailable"}</small></td>
                     <td>{formatDate(document.uploaded_at)}</td>
-                    <td><span className={`apo-prescriptions-status is-${review.tone}`}><StatusIcon size={13} />{review.shortLabel}</span></td>
+                    <td><span className={`apo-prescriptions-status is-${review.tone}`}><StatusIcon status={review.status} size={13} />{review.shortLabel}</span></td>
                     <td><button className="apo-prescriptions-view" type="button" onClick={() => setSelectedDocumentId(document.id)}>{reviewMode && document.status === "pending_review" ? "Review file" : "View file"} <ArrowRight size={14} /></button></td>
                   </tr>;
                 })}

@@ -1,3 +1,4 @@
+import StatusIcon from "./StatusIcon";
 import { useEffect, useState } from "react";
 import { CalendarDays, ChevronLeft, ChevronRight, Loader2, Plus, Pencil, RotateCw, X } from "lucide-react";
 import toast from "react-hot-toast";
@@ -207,7 +208,7 @@ export default function AppointmentAvailability({ revision, refreshing, onRefres
                   const label = past ? "Started / past" : slot.status !== "available" ? slot.status : slot.booked_count >= slot.capacity ? "Full" : "Available";
                   return <article className="apo-slot-row" key={slot.id}>
                     <div><strong>{formatAppointmentTime(slot.start_time)} – {formatAppointmentTime(slot.end_time)}</strong><small>{slot.booked_count} booked / {slot.capacity} capacity</small></div>
-                    <span className={`apo-appointment-status ${label === "Available" ? "is-confirmed" : ""}`}>{label}</span>
+                    <span className={`apo-appointment-status ${label === "Available" ? "is-confirmed" : ""}`}><StatusIcon status={label === "Available" ? "available" : past ? "closed" : label === "Full" ? "cancelled" : slot.status} />{label}</span>
                     <button className="apo-appointments-view" type="button" disabled={past || saving || !!editor} onClick={() => openEditor(slot)}><Pencil size={14} /> Edit</button>
                   </article>;
                 })}</div>}

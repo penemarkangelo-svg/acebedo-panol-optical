@@ -10,7 +10,8 @@ import {
 const questionnaireAnswers = Object.fromEntries(
   screeningQuestions.map((question) => [
     question.id,
-    question.id === "age" ? "32" :
+    question.id === "fullName" ? "  Sample Customer  " :
+      question.id === "age" ? "32" :
       question.id === "visionConcern" ? "Routine vision check" :
         question.id === "distanceVision" || question.id === "nearVision" ? "Clear" :
           question.id === "eyeSymptoms" ? ["None of these"] :
@@ -107,16 +108,16 @@ function createMockClient({ insertError = null } = {}) {
   };
 }
 
-test("builds a versioned payload with all 15 question snapshots and all three tests", () => {
+test("builds a versioned payload with all question snapshots and all three tests", () => {
   const payload = buildValidPayload();
 
   assert.equal(payload.schemaVersion, 1);
-  assert.equal(payload.questionnaire.responses.length, 15);
   assert.deepEqual(
     payload.questionnaire.responses.map((response) => response.questionId),
     screeningQuestions.map((question) => question.id)
   );
   assert.equal(payload.questionnaire.responses.find((item) => item.questionId === "age").answer, 32);
+  assert.equal(payload.questionnaire.responses.find((item) => item.questionId === "fullName").answer, "Sample Customer");
   assert.equal(payload.screening.visualAcuity.eyes.length, 2);
   assert.equal(payload.screening.duochrome.eyes.length, 2);
   assert.equal(payload.screening.clockDial.eyes.length, 2);

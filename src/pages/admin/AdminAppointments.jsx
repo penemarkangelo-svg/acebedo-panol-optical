@@ -1,3 +1,4 @@
+import StatusIcon from "../../components/StatusIcon";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import toast from "react-hot-toast";
 import {
@@ -143,7 +144,7 @@ function AppointmentDetails({ appointment, onClose, onStatusSaved }) {
             <p className="apo-appointment-eyebrow">Appointment details</p>
             <h2 id="apo-appointment-detail-title">{getAppointmentReference(appointment)}</h2>
             <p>Booked {appointment.created_at ? new Date(appointment.created_at).toLocaleString("en-PH", { dateStyle: "medium", timeStyle: "short" }) : "—"}</p>
-            <span className={`apo-appointment-status is-${appointment.status}`}>{humanize(appointment.status)}</span>
+            <span className={`apo-appointment-status is-${appointment.status}`}><StatusIcon status={appointment.status} />{humanize(appointment.status)}</span>
           </div>
           <button className="apo-appointment-close" type="button" aria-label="Close" onClick={onClose}><X size={18} /></button>
         </header>
@@ -331,7 +332,7 @@ export default function AdminAppointments() {
                         <td><strong>{formatAppointmentDate(appointment.appointment_date, { weekday: "short", month: "short", day: "numeric", year: "numeric" })}</strong><small><Clock3 size={12} />{formatAppointmentTime(appointment.appointment_time)}</small></td>
                         <td><strong className="apo-appointments-patient">{appointment.customer_name}</strong><small>{getAppointmentReference(appointment)}</small></td>
                         <td><span>{appointment.email || "Email not provided"}</span>{appointment.contact_number && <small><Phone size={11} />{appointment.contact_number}</small>}</td>
-                        <td><span className={`apo-appointment-status is-${appointment.status}`}><i />{humanize(appointment.status)}</span></td>
+                        <td><span className={`apo-appointment-status is-${appointment.status}`}><StatusIcon status={appointment.status} />{humanize(appointment.status)}</span></td>
                         <td><button className="apo-appointments-view" type="button" onClick={() => setSelectedAppointment(appointment)}>Details <ArrowRight size={14} /></button></td>
                       </tr>
                     ))}

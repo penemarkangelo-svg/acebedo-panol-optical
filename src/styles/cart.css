@@ -7,7 +7,7 @@
   min-height: 60vh;
   background:  #f8f7f4;
   color: #1A1816;
-  padding: 56px 32px 96px;
+  padding: 28px 32px 96px;
 }
 
 .cart-container {
@@ -643,7 +643,7 @@
 
 @media (max-width: 767px) {
   .cart-page {
-    padding: 36px 18px 64px;
+    padding: 24px 18px 64px;
   }
 
   .cart-page-header {

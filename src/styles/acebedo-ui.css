@@ -54,6 +54,30 @@
   --acebedo-error-bg: #FBEDEE;
   --acebedo-error-border: #E7B9BD;
 
+  --acebedo-status-positive: #316746;
+  --acebedo-status-positive-bg: #EFF7F0;
+  --acebedo-status-positive-border: #C8DECE;
+
+  --acebedo-status-waiting: #805E22;
+  --acebedo-status-waiting-bg: #FBF4E6;
+  --acebedo-status-waiting-border: #EAD9B5;
+
+  --acebedo-status-progress: #435B68;
+  --acebedo-status-progress-bg: #E9EEF1;
+  --acebedo-status-progress-border: #CCD9E0;
+
+  --acebedo-status-review: #654A7A;
+  --acebedo-status-review-bg: #F4EFF8;
+  --acebedo-status-review-border: #DFD3E8;
+
+  --acebedo-status-neutral: var(--acebedo-text-muted);
+  --acebedo-status-neutral-bg: var(--acebedo-neutral-bg);
+  --acebedo-status-neutral-border: var(--acebedo-neutral-border);
+
+  --acebedo-status-action: #9E3832;
+  --acebedo-status-action-bg: #FBF0EF;
+  --acebedo-status-action-border: #E8CFCC;
+
   --acebedo-info: #245A81;
   --acebedo-info-bg: #EDF5FA;
   --acebedo-info-border: #BED6E6;
@@ -1847,3 +1871,5 @@ body textarea::placeholder {
   color: #5C574F;
   opacity: 1;
 }
+
+.acebedo-status-icon-inline { flex: none; }

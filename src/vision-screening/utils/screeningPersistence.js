@@ -1,5 +1,5 @@
 import { ACUITY } from "../constants/screeningConfig.js";
-import screeningQuestions from "../data/screeningQuestions.js";
+import screeningQuestions, { fullNameQuestion } from "../data/screeningQuestions.js";
 import { buildSummary } from "./interpretResults.js";
 
 const EYES = ["right", "left"];
@@ -19,6 +19,11 @@ function validateQuestionnaire(answers = {}) {
   for (const question of screeningQuestions) {
     const answer = answers[question.id];
     if (question.id === "eyeConditionDetails") continue;
+
+    if (question === fullNameQuestion) {
+      if (answer != null && typeof answer !== "string") issues.push("fullName is invalid");
+      continue;
+    }
 
     if (question.type === "number") {
       const age = Number(answer);
@@ -167,6 +172,8 @@ export function buildScreeningData({
       answer = questionnaireAnswers.eyeCondition === "Yes" && answer
         ? answer
         : null;
+    } else if (question === fullNameQuestion) {
+      answer = answer?.trim() || null;
     } else if (question.type === "number") {
       answer = Number(answer);
     } else if (question.type === "checkbox") {
@@ -215,13 +222,14 @@ export async function persistCompletedScreening({ client, userId, screeningData 
   const answers = Object.fromEntries(
     (screeningData?.questionnaire?.responses || []).map(({ questionId, answer }) => [questionId, answer])
   );
+  const expectedResponseCount = screeningQuestions.length - (Object.hasOwn(answers, fullNameQuestion.id) ? 0 : 1);
   if (
     screeningData?.schemaVersion !== 1 ||
     !screeningData?.submissionId ||
     !screeningData?.startedAt ||
     !screeningData?.completedAt ||
     !screeningData?.questionnaire?.completedAt ||
-    screeningData?.questionnaire?.responses?.length !== screeningQuestions.length ||
+    screeningData?.questionnaire?.responses?.length !== expectedResponseCount ||
     !screeningData?.summary ||
     getScreeningCompletionIssues({
       questionnaireAnswers: answers,

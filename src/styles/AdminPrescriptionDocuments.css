@@ -12,7 +12,7 @@
 .apo-prescriptions-metrics article strong { display: block; margin: 4px 0 1px; color: #1A1816; font-family: var(--font-brand, Georgia, serif); font-size: 23px; font-weight: 600; line-height: 1.1; }
 .apo-prescriptions-metrics article small { color: #5C574F; font-size: 11px; }
 .apo-prescriptions-metrics article.is-attention strong { color: #966b21; }
-.apo-prescriptions-metrics article.is-resubmission strong { color: var(--apo-admin-brand, #b3131b); }
+.apo-prescriptions-metrics article.is-resubmission strong { color: var(--acebedo-status-action); }
 .apo-prescriptions-directory { min-width: 0; padding: 14px 15px 11px; border: 1px solid var(--apo-admin-line, #d6d1c6); border-radius: 5px; background: #fff; }
 .apo-prescriptions-directory-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-bottom: 10px; border-bottom: 1px solid var(--apo-admin-line, #d6d1c6); }
 .apo-prescriptions-directory-heading > div { display: flex; align-items: baseline; gap: 9px; }
@@ -37,11 +37,10 @@
 .apo-prescriptions-file-name { display: flex; max-width: 235px; align-items: center; gap: 6px; overflow: hidden; color: #1A1816; }
 .apo-prescriptions-file-name svg { flex: 0 0 auto; color: #5C574F; }
 .apo-prescriptions-file-name { white-space: nowrap; text-overflow: ellipsis; }
-.apo-prescriptions-status { display: inline-flex; align-items: center; gap: 5px; padding: 4px 7px; border: 1px solid #ddd9cf; border-radius: 12px; background: #f1efea; color: #5C574F; font-size: 10px; white-space: nowrap; }
-.apo-prescriptions-status.is-pending { border-color: #ead9b5; background: #fbf4e6; color: #805e22; }
-.apo-prescriptions-status.is-verified { border-color: #c8dece; background: #eff7f0; color: #316746; }
-.apo-prescriptions-status.is-rejected { border-color: #e8cfcc; background: #fbf0ef; color: #9e3832; }
-.apo-prescriptions-status.is-unknown { border-color: #ddd9cf; background: #f1efea; color: #5C574F; }
+.apo-prescriptions-status { display: inline-flex; align-items: center; gap: 5px; padding: 4px 7px; border: 1px solid var(--acebedo-status-neutral-border); border-radius: 12px; background: var(--acebedo-status-neutral-bg); color: var(--acebedo-status-neutral); font-size: 10px; white-space: nowrap; }
+.apo-prescriptions-status.is-pending { border-color: var(--acebedo-status-review-border); background: var(--acebedo-status-review-bg); color: var(--acebedo-status-review); }
+.apo-prescriptions-status.is-verified { border-color: var(--acebedo-status-positive-border); background: var(--acebedo-status-positive-bg); color: var(--acebedo-status-positive); }
+.apo-prescriptions-status.is-rejected { border-color: var(--acebedo-status-action-border); background: var(--acebedo-status-action-bg); color: var(--acebedo-status-action); }
 .apo-prescriptions-view { display: inline-flex; align-items: center; gap: 5px; padding: 5px 0; border: 0; background: transparent; color: #356b5a; font: inherit; font-size: 11px; font-weight: 600; cursor: pointer; white-space: nowrap; }
 .apo-prescriptions-view:hover { color: var(--apo-admin-brand, #b3131b); text-decoration: underline; }
 .apo-prescriptions-table-message { height: 112px; color: #5C574F !important; text-align: center; }
@@ -70,10 +69,10 @@
 .apo-prescription-file-summary > div { display: grid; min-width: 0; gap: 3px; }
 .apo-prescription-file-summary strong { overflow: hidden; color: #1A1816; font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
 .apo-prescription-file-summary small { color: #5C574F; font-size: 10px; }
-.apo-prescription-review-state { display: flex; align-items: center; gap: 8px; padding: 10px; border: 1px solid #ddd9cf; border-radius: 4px; background: #f1efea; color: #5C574F; }
-.apo-prescription-review-state.is-pending { border-color: #ead9b5; background: #fbf4e6; color: #805e22; }
-.apo-prescription-review-state.is-verified { border-color: #c8dece; background: #eff7f0; color: #316746; }
-.apo-prescription-review-state.is-rejected { border-color: #e8cfcc; background: #fbf0ef; color: #9e3832; }
+.apo-prescription-review-state { display: flex; align-items: center; gap: 8px; padding: 10px; border: 1px solid var(--acebedo-status-neutral-border); border-radius: 4px; background: var(--acebedo-status-neutral-bg); color: var(--acebedo-status-neutral); }
+.apo-prescription-review-state.is-pending { border-color: var(--acebedo-status-review-border); background: var(--acebedo-status-review-bg); color: var(--acebedo-status-review); }
+.apo-prescription-review-state.is-verified { border-color: var(--acebedo-status-positive-border); background: var(--acebedo-status-positive-bg); color: var(--acebedo-status-positive); }
+.apo-prescription-review-state.is-rejected { border-color: var(--acebedo-status-action-border); background: var(--acebedo-status-action-bg); color: var(--acebedo-status-action); }
 .apo-prescription-review-state > div { display: grid; gap: 3px; }
 .apo-prescription-review-state strong { font-size: 12px; }
 .apo-prescription-review-state small { color: inherit; font-size: 10px; opacity: .86; }

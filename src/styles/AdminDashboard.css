@@ -268,11 +268,13 @@
 .apo-admin-workspace-shell .apo-admin-main table thead th { border-bottom: 1px solid var(--apo-admin-line); }
 .apo-dashboard-table td:first-child { color: #1A1816; font-weight: 650; }
 .apo-dashboard-table-empty { padding: 17px 7px !important; color: var(--apo-admin-muted) !important; text-align: center; }
-.apo-status-pill { display: inline-flex; max-width: 100%; padding: 4px 7px; border: 1px solid #ddd9cf; border-radius: 3px; background: #f2f1ed; color: #5C574F; font-size: 11px; line-height: 1.25; text-transform: capitalize; }
-.apo-status-pill--paid, .apo-status-pill--completed, .apo-status-pill--confirmed, .apo-status-pill--ready-for-pickup { color: #276746; border-color: #c6ddcb; background: #eff7ef; }
-.apo-status-pill--pending, .apo-status-pill--processing { color: #805400; border-color: #e8d19a; background: #fff6e3; }
-.apo-status-pill--cancelled, .apo-status-pill--failed, .apo-status-pill--no-show { color: #9d3234; border-color: #e6c0c1; background: #fbefed; }
-.apo-stock-flag { display: inline-flex; align-items: center; gap: 5px; color: var(--apo-admin-brand); font-size: 11px; }
+.apo-status-pill { display: inline-flex; align-items: center; gap: 0.4em; max-width: 100%; padding: 4px 7px; border: 1px solid var(--acebedo-status-neutral-border); border-radius: 3px; background: var(--acebedo-status-neutral-bg); color: var(--acebedo-status-neutral); font-size: 11px; line-height: 1.25; text-transform: capitalize; }
+.apo-status-pill--paid, .apo-status-pill--completed, .apo-status-pill--confirmed, .apo-status-pill--ready-for-pickup { border-color: var(--acebedo-status-positive-border); background: var(--acebedo-status-positive-bg); color: var(--acebedo-status-positive); }
+.apo-status-pill--pending { border-color: var(--acebedo-status-waiting-border); background: var(--acebedo-status-waiting-bg); color: var(--acebedo-status-waiting); }
+.apo-status-pill--failed { border-color: var(--acebedo-status-action-border); background: var(--acebedo-status-action-bg); color: var(--acebedo-status-action); }
+.apo-status-pill--processing, .apo-status-pill--ready-for-delivery, .apo-status-pill--out-for-delivery { border-color: var(--acebedo-status-progress-border); background: var(--acebedo-status-progress-bg); color: var(--acebedo-status-progress); }
+.apo-status-pill--manual-review { border-color: var(--acebedo-status-review-border); background: var(--acebedo-status-review-bg); color: var(--acebedo-status-review); }
+.apo-stock-flag { display: inline-flex; align-items: center; gap: 5px; color: var(--acebedo-status-action); font-size: 11px; }
 
 .apo-dashboard-side-column { display: grid; min-width: 0; grid-template-columns: minmax(0, 1fr); gap: 14px; align-self: start; }
 .apo-side-section { min-width: 0; padding: 16px 15px 14px; border-radius: 5px; background: var(--apo-admin-side); box-shadow: 0 1px 3px rgb(35 31 24 / 5%); }
@@ -511,6 +513,5 @@
 .apo-dashboard .apo-admin-fit-table .apo-prescriptions-status,
 .apo-dashboard .apo-admin-fit-table .apo-screening-visit-status {
   max-width: 100%;
-  flex-wrap: wrap;
   white-space: normal;
 }

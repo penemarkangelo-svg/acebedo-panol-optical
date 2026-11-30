@@ -1,3 +1,4 @@
+import StatusIcon from "../../components/StatusIcon";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { BoxIcon, MagnifierIcon } from "@solar-icons/react/linear";
 import { supabase } from "../../lib/supabaseClient";
@@ -211,7 +212,7 @@ export default function AdminInventoryManagement() {
                             : <>{numberFormat.format(Number(row.threshold))} units<small>{row.thresholdSource}</small></>}
                         </div>
                       </td>
-                      <td><span className={`apo-inventory-status is-${row.status}`}>{row.status === "out" ? "Out of stock" : row.status === "low" ? "Low stock" : "Available"}</span></td>
+                      <td><span className={`apo-inventory-status is-${row.status}`}><StatusIcon status={row.status} />{row.status === "out" ? "Out of stock" : row.status === "low" ? "Low stock" : "Available"}</span></td>
                     </tr>)}
             </tbody>
           </table>

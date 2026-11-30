@@ -1,5 +1,5 @@
 import { useState } from "react";
-import screeningQuestions from "../data/screeningQuestions";
+import screeningQuestions, { fullNameQuestion } from "../data/screeningQuestions";
 import "./VisionTestUI/VisionTest.css";
 
 export default function Questionnaire({
@@ -13,6 +13,8 @@ export default function Questionnaire({
     useState(false);
 
   const visibleQuestions = screeningQuestions.filter((item) => {
+    if (item === fullNameQuestion) return false;
+
     if (item.id === "eyeConditionDetails") {
       return answers.eyeCondition === "Yes";
     }
@@ -114,13 +116,13 @@ export default function Questionnaire({
    * ------------------------------------------------------------
    */
 
-  const handleAnswer = (value) => {
+  const handleAnswer = (value, fieldId = question.id) => {
     /*
      * Always keep the complete questionnaire object.
      */
     const nextAnswers = {
       ...answers,
-      [question.id]: value,
+      [fieldId]: value,
     };
 
     /*
@@ -404,16 +406,38 @@ export default function Questionnaire({
       </header>
 
       <div className="vision-test__questionnaire-content">
-        <h1
-          id={`${question.id}-question`}
-          className="acebedo-heading-sm"
-        >
-          {question.question}
-        </h1>
-
-        <div className="vision-test__questionnaire-input">
-          {renderQuestionInput()}
-        </div>
+        {question.id === "age" ? (
+          <div className="vision-test__questionnaire-fields">
+            <div className="vision-test__questionnaire-field">
+              <label htmlFor={fullNameQuestion.id}>
+                {fullNameQuestion.question} <span>(optional)</span>
+              </label>
+              <input
+                id={fullNameQuestion.id}
+                name={fullNameQuestion.id}
+                type="text"
+                autoComplete="name"
+                value={answers[fullNameQuestion.id] ?? ""}
+                onChange={(event) => handleAnswer(event.target.value, fullNameQuestion.id)}
+                placeholder={fullNameQuestion.placeholder}
+                className="acebedo-input"
+              />
+            </div>
+            <div className="vision-test__questionnaire-field">
+              <label id="age-question" htmlFor="age">{question.question}</label>
+              {renderQuestionInput()}
+            </div>
+          </div>
+        ) : (
+          <>
+            <h1 id={`${question.id}-question`} className="acebedo-heading-sm">
+              {question.question}
+            </h1>
+            <div className="vision-test__questionnaire-input">
+              {renderQuestionInput()}
+            </div>
+          </>
+        )}
 
         {renderValidationMessage()}
       </div>

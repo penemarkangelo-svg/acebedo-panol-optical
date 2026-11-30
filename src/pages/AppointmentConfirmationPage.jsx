@@ -1,3 +1,4 @@
+import StatusIcon from "../components/StatusIcon";
 import { useEffect, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import toast from "react-hot-toast";
@@ -131,7 +132,7 @@ export default function AppointmentConfirmationPage() {
           <div className="appointment-reference-row">
             <span>Booking reference</span>
             <strong>{getAppointmentReference(appointment)}</strong>
-            <span className={`appointment-status-badge appointment-status-${appointment.status}`}>{status}</span>
+            <span className={`appointment-status-badge appointment-status-${appointment.status}`}><StatusIcon status={appointment.status} />{status}</span>
           </div>
           <div className="appointment-confirmation-details">
             <div className="appointment-date-tile">

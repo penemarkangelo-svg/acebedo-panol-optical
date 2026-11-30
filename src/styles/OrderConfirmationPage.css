@@ -33,16 +33,20 @@
   min-height: 82px;
   margin-bottom: 22px;
   padding: 17px 20px;
-  border-left: 2px solid #49664F;
-  background: #EAF0E9;
+  --order-banner-color: var(--acebedo-status-positive);
+  --order-banner-bg: var(--acebedo-status-positive-bg);
+  --order-banner-border: var(--acebedo-status-positive-border);
+  border-left: 2px solid var(--order-banner-border);
+  background: var(--order-banner-bg);
 }
-.order-details__status--pending, .order-details__status--checking { border-left-color: #8A7144; background: #F3F0E8; }
-.order-details__status--expired, .order-details__status--cancelled { border-left-color: #B8242F; background: #F7ECEA; }
-.order-details__status-icon { display: grid; width: 25px; height: 25px; flex: 0 0 auto; place-items: center; color: #49664F; font-size: 17px; }
-.order-details__status--pending .order-details__status-icon, .order-details__status--checking .order-details__status-icon { color: #8A7144; }
-.order-details__status--expired .order-details__status-icon, .order-details__status--cancelled .order-details__status-icon { color: #B8242F; }
+.order-details__status--pending, .order-details__status--checking { --order-banner-color: var(--acebedo-status-waiting); --order-banner-bg: var(--acebedo-status-waiting-bg); --order-banner-border: var(--acebedo-status-waiting-border); }
+.order-details__status--expired { --order-banner-color: var(--acebedo-status-action); --order-banner-bg: var(--acebedo-status-action-bg); --order-banner-border: var(--acebedo-status-action-border); }
+.order-details__status--cancelled { --order-banner-color: var(--acebedo-status-neutral); --order-banner-bg: var(--acebedo-status-neutral-bg); --order-banner-border: var(--acebedo-status-neutral-border); }
+.order-details__status--progress { --order-banner-color: var(--acebedo-status-progress); --order-banner-bg: var(--acebedo-status-progress-bg); --order-banner-border: var(--acebedo-status-progress-border); }
+.order-details__status--review { --order-banner-color: var(--acebedo-status-review); --order-banner-bg: var(--acebedo-status-review-bg); --order-banner-border: var(--acebedo-status-review-border); }
+.order-details__status-icon { display: grid; width: 25px; height: 25px; flex: 0 0 auto; place-items: center; color: var(--order-banner-color); font-size: 17px; }
 .order-details__status-copy { min-width: 0; flex: 1; }
-.order-details__status-copy h2 { margin: 0; font-size: var(--acebedo-font-md); font-weight: 650; }
+.order-details__status-copy h2 { margin: 0; font-size: var(--acebedo-font-md); font-weight: 650; color: var(--order-banner-color); }
 .order-details__status-copy p { margin: 4px 0 0; color: #5C574F; font-size: var(--acebedo-font-sm); line-height: 1.5; }
 .order-details__primary-button { display: inline-flex; align-items: center; justify-content: center; gap: 9px; min-height: 38px; padding: 0 15px; border: 0; background: #262420; color: #FFF; font: inherit; font-size: var(--acebedo-font-md); font-weight: 600; cursor: pointer; transition: background 140ms ease, opacity 140ms ease; }
 .order-details__primary-button:hover { background: #B8242F; }
@@ -88,15 +92,16 @@
 .order-details__payment-line > div { display: grid; gap: 5px; }
 .order-details__payment-line span { color: #5C574F; font-size: var(--acebedo-font-sm); }
 .order-details__payment-line strong { justify-self: start; color: #1A1816; font-size: var(--acebedo-font-body); font-weight: 600; }
-.order-details__payment-line .order-details__payment-status { padding: 4px 8px; border-radius: 99px; background: #EAF0E9; color: #49664F; }
-.order-details__payment-line .order-details__payment-status--pending, .order-details__payment-line .order-details__payment-status--review { background: #F3F0E8; color: #765F32; }
-.order-details__payment-line .order-details__payment-status--cancelled { background: #F7ECEA; color: #9A3434; }
-.order-details__payment-line .order-details__payment-status--unknown { background: #EFEBE4; color: #5C574F; }
+.order-details__payment-line .order-details__payment-status { display: inline-flex; align-items: center; gap: 0.4em; padding: 4px 8px; border-radius: 99px; background: var(--acebedo-status-neutral-bg); color: var(--acebedo-status-neutral); box-shadow: inset 0 0 0 1px var(--acebedo-status-neutral-border); }
+.order-details__payment-line .order-details__payment-status--pending { background: var(--acebedo-status-waiting-bg); color: var(--acebedo-status-waiting); box-shadow: inset 0 0 0 1px var(--acebedo-status-waiting-border); }
+.order-details__payment-line .order-details__payment-status--paid { background: var(--acebedo-status-positive-bg); color: var(--acebedo-status-positive); box-shadow: inset 0 0 0 1px var(--acebedo-status-positive-border); }
+.order-details__payment-line .order-details__payment-status--manual_review { background: var(--acebedo-status-review-bg); color: var(--acebedo-status-review); box-shadow: inset 0 0 0 1px var(--acebedo-status-review-border); }
+.order-details__payment-line .order-details__payment-status--expired, .order-details__payment-line .order-details__payment-status--failed { background: var(--acebedo-status-action-bg); color: var(--acebedo-status-action); box-shadow: inset 0 0 0 1px var(--acebedo-status-action-border); }
 
 .order-details__next-step { display: flex; gap: 12px; padding: 15px 0 13px; }
 .order-details__step-icon { display: grid; width: 27px; height: 27px; flex: 0 0 auto; place-items: center; border-radius: 50%; background: #EFEBE4; color: #5C574F; font-size: 12px; }
-.order-details__step-icon.is-active { background: #EAF0E9; color: #49664F; }
-.order-details__step-icon.is-review { background: #F3F0E8; color: #8A7144; }
+.order-details__step-icon.is-active { background: var(--acebedo-status-progress-bg); color: var(--acebedo-status-progress); box-shadow: inset 0 0 0 1px var(--acebedo-status-progress-border); }
+.order-details__step-icon.is-review { background: var(--acebedo-status-review-bg); color: var(--acebedo-status-review); box-shadow: inset 0 0 0 1px var(--acebedo-status-review-border); }
 .order-details__step-kicker { color: #5C574F; font-size: var(--acebedo-font-sm); font-weight: 700; letter-spacing: .1em; }
 .order-details__next-step h3 { margin: 3px 0 0; font-size: var(--acebedo-font-md); font-weight: 650; }
 .order-details__next-step p, .order-details__muted-copy { margin: 5px 0 0; color: #5C574F; font-size: var(--acebedo-font-sm); line-height: 1.55; }
@@ -105,11 +110,13 @@
 .order-details__progress-row { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; align-items: center; gap: 8px; min-height: 32px; border-bottom: 1px solid #E8E5DF; }
 .order-details__progress-row:last-child { border-bottom: 0; }
 .order-details__progress-row > span { display: grid; width: 16px; height: 16px; place-items: center; border: 1px solid #D6D3CE; border-radius: 50%; color: #777168; font-size: 8px; }
-.order-details__progress-row > span.is-complete { border-color: #49664F; background: #49664F; color: #FFF; font-size: 7px; }
-.order-details__progress-row > span.is-active { border-color: #B8242F; color: #B8242F; }
+.order-details__progress-row > span.is-complete { border-color: var(--acebedo-status-positive); background: var(--acebedo-status-positive); color: #FFF; font-size: 7px; }
+.order-details__progress-row > span.is-active { border-color: var(--acebedo-status-progress-border); background: var(--acebedo-status-progress-bg); color: var(--acebedo-status-progress); }
 .order-details__progress-row > span.is-waiting { border-style: dashed; color: #8A857B; }
 .order-details__progress-row p { margin: 0; color: #403D38; font-size: var(--acebedo-font-sm); }
 .order-details__progress-row small { color: #777168; font-size: var(--acebedo-font-sm); }
+.order-details__progress-row small.is-complete { color: var(--acebedo-status-positive); }
+.order-details__progress-row small.is-active { color: var(--acebedo-status-progress); }
 .order-details__progress-row small.is-waiting { color: #8A857B; }
 
 .order-details__fulfillment-main { display: flex; gap: 11px; padding: 14px 0 5px; }
@@ -120,6 +127,11 @@
 .order-details__prescription { padding-bottom: 15px; }
 .order-details__prescription .order-details__panel-heading { align-items: center; }
 .order-details__prescription-status { color: #5C574F; font-size: var(--acebedo-font-sm); text-align: right; }
+.order-details__prescription .order-details__prescription-status { display: inline-flex; align-items: center; gap: 0.4em; padding: 4px 8px; border-radius: 99px; white-space: normal; background: var(--acebedo-status-neutral-bg); color: var(--acebedo-status-neutral); box-shadow: inset 0 0 0 1px var(--acebedo-status-neutral-border); }
+.order-details__prescription .order-details__prescription-status.is-rejected { background: var(--acebedo-status-action-bg); color: var(--acebedo-status-action); box-shadow: inset 0 0 0 1px var(--acebedo-status-action-border); }
+.order-details__prescription .order-details__prescription-status.is-verified { background: var(--acebedo-status-positive-bg); color: var(--acebedo-status-positive); box-shadow: inset 0 0 0 1px var(--acebedo-status-positive-border); }
+.order-details__prescription .order-details__prescription-status.is-waiting { background: var(--acebedo-status-waiting-bg); color: var(--acebedo-status-waiting); box-shadow: inset 0 0 0 1px var(--acebedo-status-waiting-border); }
+.order-details__prescription .order-details__prescription-status.is-review { background: var(--acebedo-status-review-bg); color: var(--acebedo-status-review); box-shadow: inset 0 0 0 1px var(--acebedo-status-review-border); }
 .order-details__prescription > p { margin: 11px 0 0; color: #5C574F; font-size: var(--acebedo-font-sm); line-height: 1.5; }
 .order-details__prescription-replacement { margin-top: 12px; font-size: var(--acebedo-font-sm); }
 .order-details__prescription-replacement > button { padding: 8px 12px; border: 1px solid #d8d4cc; border-radius: 6px; color: #1a1816; background: #fff; font: inherit; font-weight: 650; cursor: pointer; }

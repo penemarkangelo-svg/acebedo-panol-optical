@@ -5,13 +5,15 @@ import { useAuth } from "./AuthContext";
 
 const AccountUpdatesContext = createContext(null);
 const refreshInterval = 30_000;
+const dayMs = 86_400_000;
+const manilaDay = new Intl.DateTimeFormat("sv-SE", { dateStyle: "short", timeZone: "Asia/Manila" });
 const sections = {
   orders: {
-    columns: "id, order_status",
+    columns: ["id", "order_status", "step_statuses", "created_at", "updated_at"],
     signature: (row) => JSON.stringify([row.order_status?.toLowerCase()]),
   },
   appointments: {
-    columns: "id, status, appointment_date, appointment_time",
+    columns: ["id", "status", "appointment_date", "appointment_time", "created_at", "updated_at"],
     signature: (row) => JSON.stringify([row.status, row.appointment_date, row.appointment_time]),
   },
 };
@@ -20,9 +22,8 @@ function snapshot(section, rows) {
   return Object.fromEntries(rows.map((row) => [row.id, sections[section].signature(row)]));
 }
 
-function countUpdates(current, seen) {
-  if (!current || !seen) return 0;
-  return Object.entries(current).filter(([id, value]) => seen[id] !== value).length;
+function indexRecords(rows) {
+  return Object.fromEntries(rows.map((row) => [row.id, row]));
 }
 
 export function AccountUpdatesProvider({ children }) {
@@ -30,10 +31,11 @@ export function AccountUpdatesProvider({ children }) {
   const { pathname } = useLocation();
   const userId = user?.id;
   const storageKey = userId && `acebedo-account-updates:${userId}`;
-  const enabled = Boolean(userId) && !/^\/(?:admin|staff|optometrist|vision-screening|login|register|accept-invite)(?:\/|$)/.test(pathname);
+  const enabled = Boolean(userId) && !/^\/(?:admin|super-admin|staff|optometrist|vision-screening|login|register|accept-invite)(?:\/|$)/.test(pathname);
   const memory = useRef(new Map());
   const acknowledgementVersion = useRef(0);
   const [account, setAccount] = useState(null);
+  const [refreshRequest, setRefreshRequest] = useState(0);
   const [seenState, setSeenState] = useState(null);
 
   const readSeen = useCallback(() => {
@@ -54,20 +56,29 @@ export function AccountUpdatesProvider({ children }) {
     setSeenState({ userId, seen });
   }, [storageKey, userId]);
 
+  const recordSeen = useCallback((updates) => {
+    if (!userId) return;
+    const seen = readSeen();
+    for (const [section, viewed] of Object.entries(updates)) {
+      seen[section] = { ...seen[section], ...viewed };
+    }
+    saveSeen(seen);
+  }, [readSeen, saveSeen, userId]);
+
   const acknowledge = useCallback((section, rows) => {
     if (!userId) return;
     acknowledgementVersion.current += 1;
-    const viewed = snapshot(section, rows);
-    const seen = readSeen();
-    saveSeen({ ...seen, [section]: { ...seen[section], ...viewed } });
+    recordSeen({ [section]: snapshot(section, rows) });
     setAccount((previous) => {
       if (previous?.userId !== userId) return previous;
-      return {
-        userId,
-        current: { ...previous.current, [section]: { ...previous.current[section], ...viewed } },
-      };
+      const current = { ...previous.current[section] };
+      for (const row of rows) {
+        const fields = sections[section].columns.filter((column) => Object.hasOwn(row, column));
+        current[row.id] = { ...current[row.id], ...Object.fromEntries(fields.map((column) => [column, row[column]])) };
+      }
+      return { ...previous, current: { ...previous.current, [section]: current } };
     });
-  }, [readSeen, saveSeen, userId]);
+  }, [recordSeen, userId]);
 
   useEffect(() => {
     if (!enabled) return;
@@ -79,8 +90,8 @@ export function AccountUpdatesProvider({ children }) {
       loading = true;
       const version = acknowledgementVersion.current;
       const results = await Promise.allSettled(Object.entries(sections).map(async ([section, { columns }]) => {
-        const { data, error } = await supabase.from(section).select(columns).eq("user_id", userId).order("id", { ascending: false });
-        return error ? null : [section, snapshot(section, data || [])];
+        const { data, error } = await supabase.from(section).select(columns.join(", ")).eq("user_id", userId).order("id", { ascending: false });
+        return error ? null : [section, indexRecords(data || [])];
       }));
       loading = false;
       if (!active || version !== acknowledgementVersion.current) return;
@@ -91,12 +102,16 @@ export function AccountUpdatesProvider({ children }) {
       const seen = readSeen();
       const baseline = { ...seen };
       for (const section of Object.keys(current)) {
-        baseline[section] ??= current[section];
+        baseline[section] ??= snapshot(section, Object.values(current[section]));
       }
       if (Object.keys(baseline).length !== Object.keys(seen).length) saveSeen(baseline);
       else setSeenState({ userId, seen });
+      const checkedAt = Date.now();
       setAccount((previous) => ({
         userId,
+        checkedAt,
+        refreshRequest,
+        failedSections: Object.keys(sections).filter((section) => !Object.hasOwn(current, section)),
         current: { ...(previous?.userId === userId ? previous.current : null), ...current },
       }));
     };
@@ -119,15 +134,46 @@ export function AccountUpdatesProvider({ children }) {
       window.removeEventListener("focus", refresh);
       window.removeEventListener("storage", syncSeen);
     };
-  }, [enabled, readSeen, saveSeen, storageKey, userId]);
+  }, [enabled, readSeen, saveSeen, storageKey, userId, refreshRequest]);
 
   const current = userId && account?.userId === userId ? account.current : null;
   const seen = userId && seenState?.userId === userId ? seenState.seen : null;
-  const orders = countUpdates(current?.orders, seen?.orders);
-  const appointments = countUpdates(current?.appointments, seen?.appointments);
+  const today = current ? manilaDay.format(account.checkedAt) : null;
+  const tomorrow = current ? manilaDay.format(account.checkedAt + dayMs) : null;
+  const reminders = Object.values(current?.appointments || {})
+    .filter((row) => row.status === "confirmed" && row.appointment_date === tomorrow)
+    .map((row) => ({ ...row, section: "appointments", readKey: `reminder-${row.id}`, reminder: true,
+      timestamp: Date.parse(`${today}T00:00:00+08:00`) }));
+  const latestUpdates = Object.keys(sections).flatMap((section) => (
+    Object.values(current?.[section] || {}).map((row) => ({ ...row, section, readKey: row.id,
+      timestamp: Date.parse(row.updated_at || row.created_at) || 0 }))
+  ));
+  const unreadCounts = { orders: 0, appointments: 0 };
+  const notifications = [...latestUpdates, ...reminders].map((entry) => {
+    const { section, readKey } = entry;
+    const signature = sections[section].signature(entry);
+    const unread = Boolean(seen?.[section] && seen[section][readKey] !== signature);
+    if (unread) unreadCounts[section] += 1;
+    return { ...entry, signature, unread };
+  }).sort((a, b) => b.timestamp - a.timestamp || b.id - a.id);
+
+  function markRead({ section, readKey, signature }) {
+    recordSeen({ [section]: { [readKey]: signature } });
+  }
+
+  function markAllRead() {
+    if (!current) return;
+    const viewed = {};
+    for (const { section, readKey, signature } of notifications) (viewed[section] ??= {})[readKey] = signature;
+    recordSeen(viewed);
+  }
 
   return (
-    <AccountUpdatesContext.Provider value={{ orders, appointments, acknowledge }}>
+    <AccountUpdatesContext.Provider value={{ ...unreadCounts, acknowledge, notifications, markRead, markAllRead,
+      loading: enabled && (!current || account.refreshRequest !== refreshRequest),
+      failedSections: current ? account.failedSections : [],
+      retryNotifications: () => setRefreshRequest((count) => count + 1),
+    }}>
       {children}
     </AccountUpdatesContext.Provider>
   );

@@ -1,3 +1,4 @@
+import StatusIcon from "../../components/StatusIcon";
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { ArrowUpRight, Banknote, CalendarCheck, RefreshCw, ShoppingBag, Users } from "lucide-react";
@@ -124,9 +125,9 @@ export function OrderBreakdown({ statuses, total, loading }) {
             <div className="apo-super-donut" role="img" aria-label={`${number.format(total)} total orders`} style={total ? { background: `conic-gradient(${segments.join(", ")})` } : undefined}>
               <div><strong>{number.format(total)}</strong><small>Orders</small></div>
             </div>
-            <ul aria-label="Order status breakdown">{statuses.map(({ label, color, count }) => (
+            <ul aria-label="Order status breakdown">{statuses.map(({ label, color, count, values }) => (
               <li key={label}>
-                <i aria-hidden="true" style={{ backgroundColor: color }} />
+                <span style={{ color }}><StatusIcon status={values?.[0]} /></span>
                 <span>{label}</span>
                 <strong>{number.format(count)}</strong>
                 <small>{percentage.format(total ? count / total : 0)}</small>
@@ -213,7 +214,7 @@ export default function SuperAdminOverview() {
   const countsAvailable = data?.orderStatuses && data.orders != null;
   const knownTotal = data?.orderStatuses?.reduce((sum, { count }) => sum + count, 0);
   const statuses = countsAvailable && knownTotal <= data.orders
-    ? [...data.orderStatuses, ...(knownTotal < data.orders ? [{ label: "Other", color: "#8a827a", count: data.orders - knownTotal }] : [])] : null;
+    ? [...data.orderStatuses, ...(knownTotal < data.orders ? [{ label: "Other", color: "var(--acebedo-border-strong)", count: data.orders - knownTotal }] : [])] : null;
   const formatCount = (value) => value == null ? "—" : number.format(value);
   return (
     <div className="apo-super-overview">
@@ -250,7 +251,7 @@ export default function SuperAdminOverview() {
                     <tr key={order.id}>
                       <th scope="row"><Link to={`/admin/orders/${order.id}`}>#APO-{order.id}</Link></th>
                       <td>{dayLabel.format(new Date(order.created_at))}</td>
-                      <td className="apo-super-order-status">{order.order_status?.replaceAll("_", " ") || "Unknown"}</td>
+                      <td className="apo-super-order-status" data-order-status={order.order_status}><span><StatusIcon status={order.order_status} />{order.order_status?.replaceAll("_", " ") || "Unknown"}</span></td>
                       <td>{currency.format(order.total)}</td>
                     </tr>
                   ))}</tbody>

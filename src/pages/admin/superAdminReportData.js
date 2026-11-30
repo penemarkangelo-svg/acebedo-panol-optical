@@ -1,11 +1,12 @@
 export const manilaDayKey = new Intl.DateTimeFormat("sv-SE", { dateStyle: "short", timeZone: "Asia/Manila" });
 
 export const ORDER_STATUS_GROUPS = [
-  { label: "Awaiting payment", values: ["pending"], color: "#d8a75d" },
-  { label: "In progress", values: ["confirmed", "processing", "ready_for_pickup", "out_for_delivery"], color: "#527b97" },
-  { label: "Completed", values: ["completed"], color: "#397862" },
-  { label: "Cancelled", values: ["cancelled"], color: "#ad5262" },
-  { label: "Manual review", values: ["manual_review"], color: "#816b94" },
+  { label: "Awaiting payment", values: ["pending"], color: "var(--acebedo-status-waiting)" },
+  { label: "In progress", values: ["processing", "confirmed", "out_for_delivery"], color: "var(--acebedo-status-progress)" },
+  { label: "Ready for pickup", values: ["ready_for_pickup"], color: "#547F57" },
+  { label: "Completed", values: ["completed"], color: "var(--acebedo-status-positive)" },
+  { label: "Cancelled", values: ["cancelled"], color: "var(--acebedo-status-neutral)" },
+  { label: "Manual review", values: ["manual_review"], color: "var(--acebedo-status-review)" },
 ];
 
 const DAY_MS = 86_400_000;
@@ -83,7 +84,7 @@ export function summarizeReport(range, { payments, orders, exams }) {
   }
 
   const statuses = orders ? ORDER_STATUS_GROUPS.map((group) => ({ ...group, count: 0 })) : null;
-  const other = { label: "Other", color: "#8a827a", count: 0 };
+  const other = { label: "Other", color: "var(--acebedo-border-strong)", count: 0 };
   for (const order of orders || []) {
     rows.get(keyForDay(manilaDayKey.format(new Date(order.created_at)))).orders += 1;
     const status = statuses.find((group) => group.values.includes(order.order_status)) || other;

@@ -1,3 +1,4 @@
+import StatusIcon from "../../components/StatusIcon";
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { AlertTriangle, ArrowRight, ClipboardList, RefreshCw, Search } from "lucide-react";
@@ -183,9 +184,9 @@ export default function AdminOrders() {
     if (!statuses.length) return { label: "Not uploaded", tone: "neutral" };
     const reviewBlock = getPrescriptionReviewBlock(order);
     if (reviewBlock) return { label: reviewBlock, tone: "neutral" };
-    if (statuses.includes("pending_review")) return { label: PRESCRIPTION_LABELS.pending_review, tone: "attention" };
-    if (statuses.includes("rejected")) return { label: PRESCRIPTION_LABELS.rejected, tone: "attention" };
-    return { label: PRESCRIPTION_LABELS.validated, tone: "complete" };
+    if (statuses.includes("pending_review")) return { label: PRESCRIPTION_LABELS.pending_review, tone: "attention", status: "pending_review" };
+    if (statuses.includes("rejected")) return { label: PRESCRIPTION_LABELS.rejected, tone: "rejected", status: "rejected" };
+    return { label: PRESCRIPTION_LABELS.validated, tone: "complete", status: "verified" };
   };
 
   return (
@@ -269,9 +270,9 @@ export default function AdminOrders() {
                   <td><strong className="apo-orders-customer">{order.customer_name || "Guest"}</strong><small>{order.email || order.contact_number || "Contact not provided"}</small></td>
                   <td>{order.created_at ? new Date(order.created_at).toLocaleString("en-PH", { dateStyle: "medium", timeStyle: "short" }) : "—"}</td>
                   <td><span className="apo-orders-fulfillment">{order.fulfillment_method === "delivery" ? "Delivery" : "Pickup"}</span></td>
-                  <td><span className={`apo-orders-prescription is-${prescription.tone}`}><i aria-hidden="true" />{prescription.label}</span></td>
+                  <td><span className={`apo-orders-prescription is-${prescription.tone}`}><StatusIcon status={prescription.status} />{prescription.label}</span></td>
                   <td className="apo-orders-money">{money(order.total)}</td>
-                  <td><span className={`apo-orders-status is-${status.tone}`}>{status.label}</span></td>
+                  <td><span className={`apo-orders-status is-${status.tone}`}><StatusIcon status={status.tone === "cancelled" ? "closed" : status.tone} />{status.label}</span></td>
                   <td><button className="apo-orders-view" type="button" onClick={() => setSelectedOrder(order)}>View details <ArrowRight size={14} /></button></td>
                 </tr>;
               })}

@@ -1,3 +1,4 @@
+import StatusIcon from "../components/StatusIcon";
 import { useState, useEffect, useMemo } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { supabase } from "../lib/supabaseClient";
@@ -508,6 +509,7 @@ export default function ProductDetailPage() {
                     <p className="pdp-subtitle">{product.description || categoryLabel}</p>
                   </div>
                   <span className={`pdp-stock ${accessoryStock > 0 ? "pdp-stock--available" : "pdp-stock--unavailable"}`}>
+                    <StatusIcon status={accessoryStock > 0 ? "available" : "out"} />
                     {accessoryStock > 0 ? `In stock · ${accessoryStock} available` : "Out of stock"}
                   </span>
                 </div>
@@ -679,6 +681,7 @@ export default function ProductDetailPage() {
                       : "pdp-stock--unavailable"
                   }`}
                 >
+                  <StatusIcon status={stock > 0 ? "available" : "out"} />
                   {stock > 0
                     ? `In stock (${stock})`
                     : "Out of stock"}
@@ -954,7 +957,7 @@ export default function ProductDetailPage() {
                     <span className="pdp-related-card__brand">{suggestion.brands?.name || "Acebedo Panol Optical"}</span>
                     <button className="pdp-related-card__name" type="button" onClick={() => navigate(`/product/${suggestion.id}`)}>{suggestion.name}</button>
                     <p>{suggestion.frame_shape?.name || "Optical frame"}{availableColors ? ` · ${availableColors} colors` : ""}</p>
-                    <div className="pdp-related-card__bottom"><strong>₱{Number(suggestion.price || 0).toLocaleString("en-PH", { minimumFractionDigits: 2 })}</strong><span>{suggestion.is_available ? "Available" : "Out of stock"}</span></div>
+                    <div className="pdp-related-card__bottom"><strong>₱{Number(suggestion.price || 0).toLocaleString("en-PH", { minimumFractionDigits: 2 })}</strong><span className={suggestion.is_available ? undefined : "is-unavailable"}><StatusIcon status={suggestion.is_available ? "available" : "out"} />{suggestion.is_available ? "Available" : "Out of stock"}</span></div>
                   </div>
                 </article>;
               })}

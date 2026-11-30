@@ -1,3 +1,4 @@
+import StatusIcon from "../../components/StatusIcon";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertCircle,
@@ -72,7 +73,7 @@ function FindingGroup({ title, subtitle, metricLabel, eyes, notes }) {
         {eyes.map((eye) => <article key={eye.label}>
           <span>{eye.label}</span>
           {eye.metric && <strong>{eye.metric}</strong>}
-          {eye.status && <small className="apo-screening-finding-flag">{eye.status}</small>}
+          {eye.status && <small className="apo-screening-finding-flag"><StatusIcon status="low" />{eye.status}</small>}
           <p>{eye.text}</p>
         </article>)}
       </div>
@@ -229,7 +230,7 @@ function ScreeningDetails({ record, clinical, onClose }) {
               <div><dt>Appointment</dt><dd>{getAppointmentReference(record.appointment)}</dd></div>
               <div><dt>Visit date</dt><dd>{formatDate(record.appointment.appointment_date)}</dd></div>
               <div><dt>Visit time</dt><dd>{formatTime(record.appointment.appointment_time)}</dd></div>
-              <div><dt>Visit status</dt><dd><span className={`apo-screening-visit-status is-${record.appointment.status}`}>{visitLabel(record.appointment.status)}</span></dd></div>
+              <div><dt>Visit status</dt><dd><span className={`apo-screening-visit-status is-${record.appointment.status}`}><StatusIcon status={record.appointment.status} />{visitLabel(record.appointment.status)}</span></dd></div>
               <div><dt>Screening date</dt><dd>{formatDate(result.created_at, { hour: "numeric", minute: "2-digit" })}</dd></div>
             </dl>
           </section>
@@ -381,7 +382,7 @@ export default function ScreeningRecords({ clinical = false }) {
                   return <tr key={result.id}>
                     <td><strong>{getScreeningReference(result)}</strong><small><CheckCircle2 size={12} />Completed screening</small></td>
                     <td><strong>{record.appointment.customer_name || "Name unavailable"}</strong></td>
-                    <td><strong>{getAppointmentReference(record.appointment)}</strong><small><CalendarDays size={12} />{formatDate(record.appointment.appointment_date)} · {formatTime(record.appointment.appointment_time)}</small><span className={`apo-screening-visit-status is-${record.appointment.status}`}>{visitLabel(record.appointment.status)}</span></td>
+                    <td><strong>{getAppointmentReference(record.appointment)}</strong><small><CalendarDays size={12} />{formatDate(record.appointment.appointment_date)} · {formatTime(record.appointment.appointment_time)}</small><span className={`apo-screening-visit-status is-${record.appointment.status}`}><StatusIcon status={record.appointment.status} />{visitLabel(record.appointment.status)}</span></td>
                     <td>{formatDate(result.created_at, { hour: "numeric", minute: "2-digit" })}</td>
                     <td><button className="apo-screenings-view" type="button" onClick={() => setSelectedRecord(record)}>{clinical ? "View record" : "View findings"} <ArrowRight size={14} /></button></td>
                   </tr>;

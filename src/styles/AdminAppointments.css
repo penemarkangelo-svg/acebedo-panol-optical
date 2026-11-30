@@ -34,12 +34,11 @@
 .apo-appointments-table td > small { display: flex; align-items: center; gap: 4px; margin-top: 4px; color: #5C574F; font-size: 11px; }
 .apo-appointments-table .apo-appointments-patient { font-weight: 650; }
 .apo-appointments-table .apo-appointments-patient + small { color: #5C574F; }
-.apo-appointment-status { display: inline-flex !important; width: fit-content; align-items: center; gap: 6px; padding: 4px 8px; border: 1px solid #ddd9cf; border-radius: 12px; background: #f1efea; color: #5C574F; font-size: 10px !important; white-space: nowrap; }
-.apo-appointment-status i { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
-.apo-appointment-status.is-pending { border-color: #ead9b5; background: #fbf4e6; color: #805e22; }
-.apo-appointment-status.is-confirmed { border-color: #c8dece; background: #eff7f0; color: #316746; }
-.apo-appointment-status.is-completed { border-color: #c8dece; background: #eff7f0; color: #316746; }
-.apo-appointment-status.is-cancelled, .apo-appointment-status.is-no_show { border-color: #e8cfcc; background: #fbf0ef; color: #9e3832; }
+.apo-appointment-status { display: inline-flex !important; width: fit-content; align-items: center; gap: 6px; padding: 4px 8px; border: 1px solid var(--acebedo-status-neutral-border); border-radius: 12px; background: var(--acebedo-status-neutral-bg); color: var(--acebedo-status-neutral); font-size: 10px !important; white-space: nowrap; }
+.apo-appointment-status.is-pending { border-color: var(--acebedo-status-waiting-border); background: var(--acebedo-status-waiting-bg); color: var(--acebedo-status-waiting); }
+.apo-appointment-status.is-confirmed { border-color: var(--acebedo-status-positive-border); background: var(--acebedo-status-positive-bg); color: var(--acebedo-status-positive); }
+.apo-appointment-status.is-completed { border-color: var(--acebedo-status-positive-border); background: var(--acebedo-status-positive-bg); color: var(--acebedo-status-positive); }
+.apo-appointment-status.is-cancelled, .apo-appointment-status.is-no_show { border-color: var(--acebedo-status-neutral-border); background: var(--acebedo-status-neutral-bg); color: var(--acebedo-status-neutral); }
 .apo-appointments-view { display: inline-flex; align-items: center; gap: 5px; padding: 5px 0; border: 0; background: transparent; color: #356b5a; font: inherit; font-size: 11px; font-weight: 600; cursor: pointer; }
 .apo-appointments-view:hover { color: var(--apo-admin-brand, #b3131b); text-decoration: underline; }
 .apo-appointments-table-message { height: 112px; color: #5C574F !important; text-align: center; }
@@ -48,7 +47,7 @@
 .apo-appointments-directory-footer { display: flex; justify-content: space-between; gap: 12px; padding-top: 9px; color: #5C574F; font-size: 11px; }
 .apo-appointments-availability-heading { align-items: start; }
 .apo-appointments-availability-heading p { margin: 4px 0 0; color: #5C574F; font-size: 11px; }
-.apo-appointments-availability-heading > span { padding: 4px 7px; border: 1px solid #c8dece; border-radius: 12px; background: #eff7f0; color: #316746; white-space: nowrap; }
+.apo-appointments-availability-heading > span { padding: 4px 7px; border: 1px solid var(--acebedo-status-positive-border); border-radius: 12px; background: var(--acebedo-status-positive-bg); color: var(--acebedo-status-positive); white-space: nowrap; }
 .apo-appointments-availability { container-type: inline-size; }
 .apo-slot-layout { display: grid; grid-template-columns: minmax(260px, 340px) minmax(0, 1fr); grid-template-areas: "calendar details"; align-items: start; gap: 16px; padding-top: 14px; }
 .apo-slot-day-details { grid-area: details; min-width: 0; }

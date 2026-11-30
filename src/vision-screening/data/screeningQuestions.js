@@ -1,4 +1,14 @@
+export const fullNameQuestion = {
+  id: "fullName",
+  section: "Basic Information",
+  question: "Full name",
+  type: "text",
+  required: false,
+  placeholder: "Enter your full name",
+};
+
 const screeningQuestions = [
+  fullNameQuestion,
   {
     id: "age",
     section: "Basic Information",

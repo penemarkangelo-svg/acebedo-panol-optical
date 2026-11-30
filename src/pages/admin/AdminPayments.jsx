@@ -1,10 +1,9 @@
+import StatusIcon from "../../components/StatusIcon";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import {
   AlertCircle,
   ArrowRight,
-  CheckCircle2,
-  Clock3,
   FileText,
   Loader2,
   RefreshCw,
@@ -12,7 +11,6 @@ import {
   ShieldCheck,
   UserRound,
   X,
-  XCircle,
 } from "lucide-react";
 import { supabase } from "../../lib/supabaseClient";
 import { formatPaymentDate as formatDate, getPaymentMethod, getPaymentStatus, paymentStatuses } from "./paymentDetails";
@@ -23,14 +21,6 @@ const PAYMENT_STATUSES = [
   ...Object.entries(paymentStatuses),
 ];
 const PAYMENTS_PER_PAGE = 5;
-
-const STATUS_DISPLAY = {
-  pending: { tone: "pending", icon: Clock3 },
-  paid: { tone: "paid", icon: CheckCircle2 },
-  failed: { tone: "failed", icon: XCircle },
-  cancelled: { tone: "cancelled", icon: XCircle },
-  expired: { tone: "cancelled", icon: Clock3 },
-};
 
 function paymentReference(id) {
   return `PAY-${id}`;
@@ -46,13 +36,14 @@ function formatMoney(value) {
 
 function getStatusDisplay(payment) {
   const status = getPaymentStatus(payment);
-  return { tone: "unknown", icon: AlertCircle, ...STATUS_DISPLAY[status], label: paymentStatuses[status] ?? "Unknown" };
+  return Object.hasOwn(paymentStatuses, status)
+    ? { tone: status, label: paymentStatuses[status] }
+    : { tone: "unknown", label: "Unknown" };
 }
 
 function PaymentDetails({ payment, onClose }) {
   const order = payment.order;
   const status = getStatusDisplay(payment);
-  const StatusIcon = status.icon;
   const isManualReview = order?.order_status === "manual_review";
 
   return (
@@ -68,7 +59,7 @@ function PaymentDetails({ payment, onClose }) {
 
           <section className="apo-payment-detail-section">
             <div className="apo-payment-section-heading"><ShieldCheck size={16} /><h3>Payment status</h3></div>
-            <div className={`apo-payment-detail-status is-${status.tone}`}><StatusIcon size={18} /><div><strong>{status.label}</strong><small>{payment.paid_at ? `Paid at ${formatDate(payment.paid_at)}` : payment.status === "paid" ? "Payment time unavailable" : "No payment confirmed"}</small></div></div>
+            <div className={`apo-payment-detail-status is-${status.tone}`}><StatusIcon status={status.tone === "cancelled" ? "closed" : status.tone} size={18} /><div><strong>{status.label}</strong><small>{payment.paid_at ? `Paid at ${formatDate(payment.paid_at)}` : payment.status === "paid" ? "Payment time unavailable" : "No payment confirmed"}</small></div></div>
           </section>
 
           <section className="apo-payment-detail-section">
@@ -218,14 +209,13 @@ export default function AdminPayments() {
               : filteredPayments.length === 0 ? <tr><td className="apo-payments-table-message" colSpan="7"><FileText size={18} />{payments.length ? "No payment records match these filters." : "No payment records are available yet."}</td></tr>
                 : visiblePayments.map((payment) => {
                   const status = getStatusDisplay(payment);
-                  const StatusIcon = status.icon;
                   return <tr key={payment.id}>
                     <td><strong>{paymentReference(payment.id)}</strong><small>{payment.provider === "paymongo" ? "PayMongo" : payment.provider}</small></td>
                     <td><strong>{orderReference(payment.order_id)}</strong><small>{payment.order?.customer_name || "Customer details unavailable"}</small></td>
                     <td>{formatDate(payment.paid_at)}</td>
                     <td>{getPaymentMethod(payment.payment_method)}</td>
                     <td className="apo-payments-amount">{formatMoney(payment.amount)}</td>
-                    <td><span className={`apo-payments-status is-${status.tone}`}><StatusIcon size={13} />{status.label}</span></td>
+                    <td><span className={`apo-payments-status is-${status.tone}`}><StatusIcon status={status.tone === "cancelled" ? "closed" : status.tone} size={13} />{status.label}</span></td>
                     <td><button className="apo-payments-view" type="button" onClick={() => setSelectedPayment(payment)}>Details <ArrowRight size={14} /></button></td>
                   </tr>;
                 })}

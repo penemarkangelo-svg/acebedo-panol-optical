@@ -1,3 +1,4 @@
+import StatusIcon from "../../components/StatusIcon";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { CalendarDays, RefreshCw } from "lucide-react";
@@ -65,7 +66,7 @@ export default function OptometristAppointments() {
                 <tr key={visit.id}>
                   <td><strong>{formatAppointmentDate(visit.appointment_date, { weekday: "short", month: "short" })}</strong><small>{formatAppointmentTime(visit.appointment_time)}</small></td>
                   <td><strong>{visit.customer_name}</strong><small>{getAppointmentReference(visit)}</small></td>
-                  <td><span className={`apo-appointment-status is-${visit.status}`}>{getStatusLabel(visit.status)}</span></td>
+                  <td><span className={`apo-appointment-status is-${visit.status}`}><StatusIcon status={visit.status} />{getStatusLabel(visit.status)}</span></td>
                   <td><strong>{getOrderLabel(visit)}</strong>{visit.order_id && <small>#APO-{visit.order_id}</small>}</td>
                   <td>{visit.prescription || visit.can_issue ? (
                     <Link className="apo-appointments-view" to="/optometrist/clinical-records" state={visit.prescription ? { prescription: visit.prescription } : { visit }}>

@@ -1,3 +1,4 @@
+import StatusIcon from "../../components/StatusIcon";
 import React, { useEffect, useMemo, useState } from "react";
 import toast from "react-hot-toast";
 import {
@@ -170,6 +171,7 @@ export default function AdminOrderDetailPanel({ order, isOpen, onClose, onStatus
   const isClosed = ["completed", "cancelled"].includes(order.order_status);
   const isCancelled = order.order_status === "cancelled";
   const paymentVerified = isPaymentVerified(order);
+  const paymentUnverified = order.order_status === "confirmed" && !paymentVerified;
   const paymentResult = paymentRecords?.orderId === order.id ? paymentRecords : null;
   const awaitingClinicPrescription = Boolean(clinicAppointmentId)
     && (clinicOrder?.orderId !== currentOrderId || !clinicOrder?.ready);
@@ -229,7 +231,7 @@ export default function AdminOrderDetailPanel({ order, isOpen, onClose, onStatus
       return { label: PRESCRIPTION_LABELS.pending_review, tone: "is-pending" };
     }
     if (prescriptionUploads.some((upload) => upload.status === "rejected")) {
-      return { label: PRESCRIPTION_LABELS.rejected, tone: "is-attention" };
+      return { label: PRESCRIPTION_LABELS.rejected, tone: "is-rejected" };
     }
     return { label: PRESCRIPTION_LABELS.validated, tone: "is-complete" };
   };
@@ -248,7 +250,7 @@ export default function AdminOrderDetailPanel({ order, isOpen, onClose, onStatus
               Placed {order.created_at ? new Date(order.created_at).toLocaleString("en-PH", { dateStyle: "medium", timeStyle: "short" }) : "—"}
             </p>
             <div className="apo-order-tags">
-              <span className={`apo-order-status-tag status-${order.order_status}`}>{order.order_status === "pending" ? "Awaiting payment" : isCancelled ? "Order closed" : order.order_status === "confirmed" && !paymentVerified ? "Payment unverified" : formatStatus(order.order_status)}</span>
+              <span className={`apo-order-status-tag status-${paymentUnverified ? "pending" : order.order_status}`}><StatusIcon status={paymentUnverified ? "pending" : isCancelled ? "closed" : order.order_status} />{order.order_status === "pending" ? "Awaiting payment" : isCancelled ? "Order closed" : paymentUnverified ? "Payment unverified" : formatStatus(order.order_status)}</span>
               <span className="apo-order-method-tag">{isPickup ? "Pickup" : "Delivery"}</span>
             </div>
           </div>
@@ -362,7 +364,7 @@ export default function AdminOrderDetailPanel({ order, isOpen, onClose, onStatus
             <div className="apo-order-section-heading"><h3>Payment</h3><CreditCard size={17} aria-hidden="true" /></div>
             <div className="apo-order-payment-card">
               <div className="apo-order-payment-total"><span>Order total</span><strong>{formatPrice(total)}</strong></div>
-              <div className="apo-order-payment-state"><span>QR Ph payment</span><span className="apo-order-status-tag is-neutral">{paymentVerified ? "Payment received" : "No payment confirmed"}</span></div>
+              <div className="apo-order-payment-state"><span>QR Ph payment</span><span className={`apo-order-status-tag is-payment-summary${paymentVerified ? " status-paid" : ""}`}><StatusIcon status={paymentVerified ? "paid" : "unknown"} />{paymentVerified ? "Payment received" : "No payment confirmed"}</span></div>
               {!paymentResult && <p role="status">Loading payment records…</p>}
               {paymentResult?.error && <p role="status">Payment record details are unavailable.</p>}
               {paymentResult?.data?.length === 0 && <p>No linked payment record.</p>}
@@ -410,7 +412,7 @@ export default function AdminOrderDetailPanel({ order, isOpen, onClose, onStatus
               </div>
             ) : (
             <div className={`apo-order-prescription-status ${prescriptionSummary.tone}`}>
-              {prescriptionSummary.tone === "is-complete" ? <CheckCircle2 size={18} /> : prescriptionSummary.tone === "is-attention" ? <AlertTriangle size={18} /> : <Circle size={18} />}
+              {prescriptionSummary.tone === "is-complete" ? <CheckCircle2 size={18} /> : prescriptionSummary.tone === "is-rejected" ? <AlertTriangle size={18} /> : <Circle size={18} />}
               <span>{prescriptionSummary.label}</span>
               {currentPrescription?.upload_count > 0 && <small>{currentPrescription.upload_count} uploaded {Number(currentPrescription.upload_count) === 1 ? "file" : "files"}</small>}
             </div>
