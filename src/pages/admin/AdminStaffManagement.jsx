@@ -5,10 +5,10 @@ import {
   ArrowRightIcon,
   CalendarIcon,
   MagnifierIcon,
-  PulseIcon,
   UsersGroupRoundedIcon,
 } from "@solar-icons/react/linear";
 import { supabase } from "../../lib/supabaseClient";
+import TeamPresencePanel from "../../components/TeamPresencePanel";
 import "../../styles/AdminDashboard.css";
 import "../../styles/AdminStaffManagement.css";
 
@@ -317,10 +317,7 @@ export default function AdminStaffManagement() {
           <p className="apo-staff-note">The current system does not keep a separate pending or expired invitation history.</p>
         </section>
 
-        <section className="apo-dashboard-panel apo-staff-info-panel">
-          <div className="apo-panel-heading"><div><h2>Team activity</h2><p>Changes to team access and profiles</p></div><PulseIcon size={16} aria-hidden="true" /></div>
-          <div className="apo-staff-audit-empty"><strong>Activity history is not available yet</strong><span>There is no staff audit feed connected to the admin screen.</span></div>
-        </section>
+        <TeamPresencePanel />
       </div>
       <footer className="apo-staff-footer">Only an active Admin Manager can invite Clinic Staff or Optometrists.</footer>
 

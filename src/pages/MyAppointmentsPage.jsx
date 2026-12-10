@@ -66,7 +66,7 @@ export default function MyAppointmentsPage({ embedded = false, checkingAccess = 
           description="Review your upcoming and past visits."
           className={embedded ? undefined : "appointment-my-title-row"}
         >
-          <Link className="appointment-primary-button" to="/appointments/book">Book an Appointment <span>→</span></Link>
+          <Link className="appointment-primary-button" to="/appointments/book">Book an Appointment</Link>
         </AccountSectionHeading>
         {checkingAccess || loading ? <AccountLoading section="appointments" /> : loadError ? (
           <AccountMessage title="Could not load appointments" onRetry={() => setRetry((count) => count + 1)} />
@@ -81,10 +81,12 @@ export default function MyAppointmentsPage({ embedded = false, checkingAccess = 
           <div className="appointment-list">
             {appointments.map((appointment) => (
               <article className="appointment-list-card" key={appointment.id}>
-                <div className="appointment-list-date"><span>{new Intl.DateTimeFormat("en-US", { month: "short" }).format(new Date(`${appointment.appointment_date}T00:00:00`))}</span><strong>{new Date(`${appointment.appointment_date}T00:00:00`).getDate()}</strong></div>
-                <div className="appointment-list-info"><h2>{APPOINTMENT_TYPE}</h2><p>{formatAppointmentDate(appointment.appointment_date)} · {formatAppointmentTime(appointment.appointment_time)}</p><small>{getAppointmentReference(appointment)}</small></div>
-                <div className="appointment-list-actions">
+                <div className="appointment-list-main">
+                  <div className="appointment-list-date"><span>{new Intl.DateTimeFormat("en-US", { month: "short" }).format(new Date(`${appointment.appointment_date}T00:00:00`))}</span><strong>{new Date(`${appointment.appointment_date}T00:00:00`).getDate()}</strong></div>
+                  <div className="appointment-list-info"><h2>{APPOINTMENT_TYPE}</h2><p>{formatAppointmentDate(appointment.appointment_date)} · {formatAppointmentTime(appointment.appointment_time)}</p><small>{getAppointmentReference(appointment)}</small></div>
                   <span className={`appointment-status-badge appointment-status-${appointment.status}`}><StatusIcon status={appointment.status} />{getStatusLabel(appointment.status)}</span>
+                </div>
+                <div className="appointment-list-footer">
                   <Link to={`/appointments/confirmation/${appointment.id}`}>View details</Link>
                   {checkoutVisits?.userId === userId && checkoutVisits?.ids.has(appointment.id) && <Link to="/shop">Shop prescription eyewear</Link>}
                 </div>

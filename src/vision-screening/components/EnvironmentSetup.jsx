@@ -1,15 +1,20 @@
 import { DEMO_MODE } from "../constants/screeningConfig";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { FaceLandmarker, FilesetResolver } from "@mediapipe/tasks-vision";
-import cvReadyPromise from "@techstark/opencv-js";
 import { CAMERA, CARD, MEDIAPIPE, POSITION_MONITOR, SESSION_KEYS, SETUP } from "../constants/screeningConfig";
 import { CameraIcon, CardIcon, UserIcon, CheckCircleIcon } from "@solar-icons/react/linear";
 import { clamp, distance } from "../utils/acuityMath";
-import { getRelativeFaceMetrics } from "../utils/facePosition";
+import { getFacePositionAnchor, getRelativeFaceMetrics } from "../utils/facePosition";
+import { getEyeRegion } from "../utils/eyeCover";
+import VisionTestLayout from "./VisionTestUI/VisionTestLayout";
 
 /* Values come from constants/screeningConfig.js. Edit them there. */
 const { widthMm: CARD_WIDTH_MM, heightMm: CARD_HEIGHT_MM } = CARD;
 const CARD_RATIO = CARD_WIDTH_MM / CARD_HEIGHT_MM;
+// Nominal CSS screen scale for local camera tests without a card measurement.
+const TEST_PIXELS_PER_MM = 96 / 25.4;
+const INITIAL_MANUAL_GUIDE_WIDTH = Math.round(CARD_WIDTH_MM * TEST_PIXELS_PER_MM);
+const MIN_MANUAL_GUIDE_WIDTH = 80;
 const { wasmUrl: MEDIAPIPE_WASM_URL, modelUrl: FACE_MODEL_URL } = MEDIAPIPE;
 const {
   analysisWidth: ANALYSIS_WIDTH,
@@ -42,9 +47,43 @@ const FACE_HINTS = {
 
 const cap = (s) => s[0].toUpperCase() + s.slice(1);
 
-export default function EnvironmentSetup({ onContinue, onComplete }) {
+function getVideoContentRect(video) {
+  if (!video?.videoWidth || !video.videoHeight) return null;
+  const viewport = video.getBoundingClientRect();
+  if (!viewport.width || !viewport.height) return null;
+  // The shared camera preview uses a centered object-fit: cover crop.
+  const scale = Math.max(viewport.width / video.videoWidth, viewport.height / video.videoHeight);
+  const width = video.videoWidth * scale;
+  const height = video.videoHeight * scale;
+  return {
+    left: viewport.left + (viewport.width - width) / 2,
+    top: viewport.top + (viewport.height - height) / 2,
+    width,
+    height,
+  };
+}
+
+function getNormalizedGuide(video, guide) {
+  const frame = getVideoContentRect(video);
+  if (!frame || !guide) return null;
+  const box = guide.getBoundingClientRect();
+  if (!box.width || !box.height) return null;
+  // Convert from the mirrored preview to the camera's raw coordinates.
+  const x = 1 - (box.right - frame.left) / frame.width;
+  const y = (box.top - frame.top) / frame.height;
+  const width = box.width / frame.width;
+  const height = box.height / frame.height;
+  return { width, height, centerX: x + width / 2, centerY: y + height / 2 };
+}
+
+export default function EnvironmentSetup({
+  onContinue,
+  onComplete,
+  skipCardCalibration = false,
+  manualCardCalibration = false,
+}) {
+  const initialPhase = skipCardCalibration ? "face" : "card";
   const videoRef = useRef(null);
-  const cameraContainerRef = useRef(null);
   const guideRef = useRef(null);
   const faceGuideRef = useRef(null);
   const processingCanvasRef = useRef(null);
@@ -60,12 +99,12 @@ export default function EnvironmentSetup({ onContinue, onComplete }) {
   const faceSetupReadyRef = useRef(false);
   const faceBaselineRef = useRef(null);
   const cardStableSinceRef = useRef(null);
-  const phaseRef = useRef("card");
+  const phaseRef = useRef(initialPhase);
   const calibrationRef = useRef(null);
   const faceSamplesRef = useRef([]);
   const mountedRef = useRef(true);
 
-  const [phase, setPhase] = useState("card");
+  const [phase, setPhase] = useState(initialPhase);
   const [cameraStatus, setCameraStatus] = useState("loading");
   const [faceStatus, setFaceStatus] = useState("loading");
   const [facePositionStatus, setFacePositionStatus] = useState("searching");
@@ -76,16 +115,52 @@ export default function EnvironmentSetup({ onContinue, onComplete }) {
   const [cardStatus, setCardStatus] = useState("waiting");
   const [cardAligned, setCardAligned] = useState(false);
   const [cardCandidate, setCardCandidate] = useState(null);
+  const [manualGuideWidth, setManualGuideWidth] = useState(INITIAL_MANUAL_GUIDE_WIDTH);
   const [calibrationResult, setCalibrationResult] = useState(null);
   const [error, setError] = useState("");
+  const isManualCardPhase = manualCardCalibration && phase === "card";
+
+  const resizeManualGuide = useCallback((delta) => {
+    const availableWidth = guideRef.current?.parentElement.clientWidth;
+    if (!availableWidth) return;
+    const minWidth = Math.min(MIN_MANUAL_GUIDE_WIDTH, availableWidth);
+    setManualGuideWidth((width) => clamp(Math.min(width, availableWidth) + delta, minWidth, availableWidth));
+  }, []);
+
+  useEffect(() => {
+    if (!isManualCardPhase || cardStatus === "complete") return;
+
+    function handleCardSizeKey(event) {
+      if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey
+        || event.target?.isContentEditable || event.target?.matches?.("input, textarea, select")) return;
+      const key = event.key.toLowerCase();
+      if (key !== "a" && key !== "d" && key !== "arrowleft" && key !== "arrowright") return;
+      event.preventDefault();
+      resizeManualGuide(key === "a" || key === "arrowleft" ? -1 : 1);
+    }
+
+    window.addEventListener("keydown", handleCardSizeKey);
+    return () => window.removeEventListener("keydown", handleCardSizeKey);
+  }, [isManualCardPhase, cardStatus, resizeManualGuide]);
 
   useEffect(() => { phaseRef.current = phase; }, [phase]);
 
-  /* Fresh viewing-position baseline for every session */
+  /* Reset viewing position and provide an assumed scale for local camera tests. */
   useEffect(() => {
     faceBaselineRef.current = null;
-    try { sessionStorage.removeItem(SESSION_KEYS.viewingPosition); } catch { /* ignore */ }
-  }, []);
+    try {
+      sessionStorage.removeItem(SESSION_KEYS.viewingPosition);
+      sessionStorage.removeItem(SESSION_KEYS.calibration);
+      if (skipCardCalibration) {
+        const testCalibration = {
+          pixelsPerMm: TEST_PIXELS_PER_MM,
+          cardDetectionSkipped: true,
+        };
+        calibrationRef.current = testCalibration;
+        sessionStorage.setItem(SESSION_KEYS.calibration, JSON.stringify(testCalibration));
+      }
+    } catch { /* ignore */ }
+  }, [skipCardCalibration]);
 
   /* 5-second positioning window before a baseline may be set */
   useEffect(() => {
@@ -119,6 +194,9 @@ export default function EnvironmentSetup({ onContinue, onComplete }) {
   /* Camera */
   useEffect(() => {
     mountedRef.current = true;
+    if (isManualCardPhase) {
+      return () => { mountedRef.current = false; };
+    }
     let cancelled = false;
 
     async function startCamera() {
@@ -163,10 +241,11 @@ export default function EnvironmentSetup({ onContinue, onComplete }) {
       }
       if (videoRef.current) videoRef.current.srcObject = null;
     };
-  }, []);
+  }, [isManualCardPhase]);
 
   /* MediaPipe Face Landmarker */
   useEffect(() => {
+    if (isManualCardPhase) return;
     let cancelled = false;
     async function init() {
       try {
@@ -191,7 +270,7 @@ export default function EnvironmentSetup({ onContinue, onComplete }) {
         setFaceStatus("ready");
       } catch (e) {
         console.error("Unable to initialize Face Landmarker:", e);
-        if (!mountedRef.current) return;
+        if (cancelled || !mountedRef.current) return;
         setFaceStatus("error");
         setError("Face tracking could not be initialized. Please refresh the page and try again.");
       }
@@ -204,14 +283,16 @@ export default function EnvironmentSetup({ onContinue, onComplete }) {
         faceLandmarkerRef.current = null;
       }
     };
-  }, []);
+  }, [isManualCardPhase]);
 
   /* OpenCV */
   useEffect(() => {
+    if (skipCardCalibration || manualCardCalibration) return;
     let cancelled = false;
     async function init() {
       try {
         setOpenCvStatus("loading");
+        const { default: cvReadyPromise } = await import("@techstark/opencv-js");
         const cv = await cvReadyPromise;
         if (cancelled) return;
         if (!cv || typeof cv.Mat !== "function") throw new Error("OpenCV API unavailable.");
@@ -224,7 +305,7 @@ export default function EnvironmentSetup({ onContinue, onComplete }) {
     }
     init();
     return () => { cancelled = true; };
-  }, []);
+  }, [skipCardCalibration, manualCardCalibration]);
 
   /* Face tracking loop */
   useEffect(() => {
@@ -267,13 +348,10 @@ export default function EnvironmentSetup({ onContinue, onComplete }) {
           faceStableSinceRef.current = null;
           setFacePositionStatus("incomplete");
         } else {
-          const guide = faceGuideRef.current;
-          const container = cameraContainerRef.current;
-          let positionStatus = "ready";
+          const guide = getNormalizedGuide(video, faceGuideRef.current);
+          let positionStatus = "searching";
 
-          if (guide && container) {
-            const g = guide.getBoundingClientRect();
-            const c = container.getBoundingClientRect();
+          if (guide) {
             const xs = faceLandmarks.map((p) => p.x);
             const ys = faceLandmarks.map((p) => p.y);
             const minX = Math.min(...xs), maxX = Math.max(...xs);
@@ -282,19 +360,15 @@ export default function EnvironmentSetup({ onContinue, onComplete }) {
             const faceCenterY = (minY + maxY) / 2;
             const faceWidth = maxX - minX;
 
-            const guideWidth = g.width / c.width;
-            const guideHeight = g.height / c.height;
-            const guideCenterX = (g.left - c.left) / c.width + guideWidth / 2;
-            const guideCenterY = (g.top - c.top) / c.height + guideHeight / 2;
-
-            const ratio = faceWidth / guideWidth;
-            const offsetX = Math.abs(faceCenterX - guideCenterX) / guideWidth;
-            const offsetY = Math.abs(faceCenterY - guideCenterY) / guideHeight;
+            const ratio = faceWidth / guide.width;
+            const offsetX = Math.abs(faceCenterX - guide.centerX) / guide.width;
+            const offsetY = Math.abs(faceCenterY - guide.centerY) / guide.height;
 
             if (ratio < FACE_TARGET_MIN_GUIDE_RATIO) positionStatus = "too_far";
             else if (ratio > FACE_TARGET_MAX_GUIDE_RATIO) positionStatus = "too_close";
-            else if (offsetX > FACE_CENTER_TOLERANCE_X) positionStatus = faceCenterX < guideCenterX ? "move_right" : "move_left";
-            else if (offsetY > FACE_CENTER_TOLERANCE_Y) positionStatus = faceCenterY < guideCenterY ? "move_down" : "move_up";
+            else if (offsetX > FACE_CENTER_TOLERANCE_X) positionStatus = faceCenterX < guide.centerX ? "move_left" : "move_right";
+            else if (offsetY > FACE_CENTER_TOLERANCE_Y) positionStatus = faceCenterY < guide.centerY ? "move_down" : "move_up";
+            else positionStatus = "ready";
           }
 
           setFacePositionStatus(positionStatus);
@@ -305,7 +379,16 @@ export default function EnvironmentSetup({ onContinue, onComplete }) {
               faceSamplesRef.current = [];
             }
             const sample = getRelativeFaceMetrics(faceLandmarks);
-            if (sample) faceSamplesRef.current.push(sample);
+            const anchor = getFacePositionAnchor(faceLandmarks);
+            if (sample && anchor) {
+              const outline = FaceLandmarker.FACE_LANDMARKS_FACE_OVAL.map(({ start }) => faceLandmarks[start]);
+              const hasOutline = outline.every((point) => Number.isFinite(point?.x) && Number.isFinite(point?.y));
+              const eyeRegions = {
+                left: getEyeRegion(faceLandmarks, "left"),
+                right: getEyeRegion(faceLandmarks, "right"),
+              };
+              faceSamplesRef.current.push({ ...sample, anchor, eyeRegions, outline: hasOutline ? outline : null });
+            }
 
             if (performance.now() - faceStableSinceRef.current >= FACE_STABLE_TIME) {
               const samples = faceSamplesRef.current;
@@ -323,6 +406,20 @@ export default function EnvironmentSetup({ onContinue, onComplete }) {
                 centerX: mean("centerX"),
                 centerY: mean("centerY"),
               };
+              const meanAnchor = (key) => samples.reduce((sum, { anchor }) => sum + anchor[key], 0) / samples.length;
+              function averageEyeRegion(eye) {
+                const regions = samples.map(({ eyeRegions }) => eyeRegions[eye]).filter(Boolean);
+                if (!regions.length) return null;
+                return Object.fromEntries(Object.keys(regions[0]).map((key) => [
+                  key,
+                  regions.reduce((sum, region) => sum + region[key], 0) / regions.length,
+                ]));
+              }
+              const outlines = samples.filter(({ outline }) => outline).map(({ outline }) => outline);
+              const guideOutline = outlines[0]?.map((_, index) => ({
+                x: outlines.reduce((sum, outline) => sum + outline[index].x, 0) / outlines.length,
+                y: outlines.reduce((sum, outline) => sum + outline[index].y, 0) / outlines.length,
+              })) ?? null;
               faceBaselineRef.current = baseline;
               try {
                 sessionStorage.setItem(
@@ -332,6 +429,10 @@ export default function EnvironmentSetup({ onContinue, onComplete }) {
                     relativePosition: "guide-centered",
                     monitoring: "relative-face-position",
                     frame: { width: video.videoWidth, height: video.videoHeight },
+                    // Only the camera session uses the face outline and the position anchor.
+                    guideOutline,
+                    positionAnchor: { x: meanAnchor("x"), y: meanAnchor("y"), height: meanAnchor("height") },
+                    eyeRegions: { left: averageEyeRegion("left"), right: averageEyeRegion("right") },
                     measurement: {
                       scaleMetric: "normalized-inter-eye-distance",
                       baselineEyeDistance: baseline.eyeDistance,
@@ -340,12 +441,7 @@ export default function EnvironmentSetup({ onContinue, onComplete }) {
                       baselineCenterX: baseline.centerX,
                       baselineCenterY: baseline.centerY,
                     },
-                    monitoringThresholds: {
-                      warning: POSITION_MONITOR.warning,
-                      pause: POSITION_MONITOR.pause,
-                      resume: POSITION_MONITOR.resume,
-                      pauseConfirmMs: POSITION_MONITOR.pauseConfirmMs,
-                    },
+                    monitoringThresholds: POSITION_MONITOR.tolerance,
                     validationStatus: "engineering-prototype-not-clinically-validated",
                   })
                 );
@@ -387,20 +483,14 @@ export default function EnvironmentSetup({ onContinue, onComplete }) {
 
   /* Guide rectangle in analysis-canvas coordinates (video is mirrored) */
   function getGuideInVideoCoordinates() {
-    const video = videoRef.current;
-    const guide = guideRef.current;
-    if (!video || !guide) return null;
-    const v = video.getBoundingClientRect();
-    const g = guide.getBoundingClientRect();
-    if (v.width <= 0 || v.height <= 0) return null;
-
-    const sx = ANALYSIS_WIDTH / v.width;
-    const sy = ANALYSIS_HEIGHT / v.height;
-    const x = ANALYSIS_WIDTH - (g.left - v.left + g.width) * sx;
-    const y = (g.top - v.top) * sy;
-    const width = g.width * sx;
-    const height = g.height * sy;
-    return { x, y, width, height, centerX: x + width / 2, centerY: y + height / 2 };
+    const guide = getNormalizedGuide(videoRef.current, guideRef.current);
+    if (!guide) return null;
+    return {
+      width: guide.width * ANALYSIS_WIDTH,
+      height: guide.height * ANALYSIS_HEIGHT,
+      centerX: guide.centerX * ANALYSIS_WIDTH,
+      centerY: guide.centerY * ANALYSIS_HEIGHT,
+    };
   }
 
   /* Card detection (OpenCV) */
@@ -510,7 +600,7 @@ export default function EnvironmentSetup({ onContinue, onComplete }) {
 
   /* Card detection loop */
   useEffect(() => {
-    if (phase !== "card" || cameraStatus !== "ready") return;
+    if (phase !== "card" || isManualCardPhase || cameraStatus !== "ready") return;
     if (openCvStatus !== "ready") {
       setCardStatus("loading");
       return;
@@ -568,10 +658,10 @@ export default function EnvironmentSetup({ onContinue, onComplete }) {
         cardAnimationRef.current = null;
       }
     };
-  }, [phase, cameraStatus, openCvStatus]);
+  }, [phase, isManualCardPhase, cameraStatus, openCvStatus]);
 
   function finishCalibration(skipped = false) {
-    if (phaseRef.current !== "card") return;
+    if (phaseRef.current !== "card" || calibrationRef.current) return;
     const guideWidthCssPx = guideRef.current?.getBoundingClientRect()?.width || 0;
     if (guideWidthCssPx <= 0) return;
 
@@ -615,6 +705,7 @@ export default function EnvironmentSetup({ onContinue, onComplete }) {
   const isFaceReady = cameraStatus === "ready" && faceStatus === "ready" && faceCount === 1 && facePositionStatus === "ready";
   const noFace = faceCount === 0;
   const hint = FACE_HINTS[facePositionStatus];
+  const previewConfirmed = phase === "face" ? isFaceReady : phase === "complete" || cardAligned;
 
   const faceBadge = !settled
     ? `Get ready${faceSetupCountdown > 0 ? ` · ${faceSetupCountdown}s` : ""}`
@@ -637,75 +728,115 @@ export default function EnvironmentSetup({ onContinue, onComplete }) {
   function getCandidateStyle() {
     if (!cardCandidate || !videoRef.current) return null;
     const v = videoRef.current.getBoundingClientRect();
+    const frame = getVideoContentRect(videoRef.current);
     const g = guideRef.current?.getBoundingClientRect();
-    if (v.width <= 0 || v.height <= 0) return null;
+    if (!frame) return null;
     if (cardAligned && g) return { left: g.left - v.left, top: g.top - v.top, width: g.width, height: g.height };
 
-    const sx = v.width / ANALYSIS_WIDTH;
-    const sy = v.height / ANALYSIS_HEIGHT;
+    const sx = frame.width / ANALYSIS_WIDTH;
+    const sy = frame.height / ANALYSIS_HEIGHT;
     return {
-      left: (ANALYSIS_WIDTH - (cardCandidate.x + cardCandidate.width)) * sx,
-      top: cardCandidate.y * sy,
+      left: frame.left - v.left + (ANALYSIS_WIDTH - (cardCandidate.x + cardCandidate.width)) * sx,
+      top: frame.top - v.top + cardCandidate.y * sy,
       width: cardCandidate.width * sx,
       height: cardCandidate.height * sy,
     };
   }
   const candidateStyle = getCandidateStyle();
+  const viewingPositionInstruction = skipCardCalibration
+    ? "Sit as you will for the test."
+    : "Put the card down and sit as you will for the test.";
 
   const titles = {
-    card: ["Match your card to the guide", "Hold a standard bank card flat against the screen and align its edges with the guide."],
-    face: ["Take your viewing position", "Put the card down and sit as you will for the test. Center your face in the guide and hold still. This becomes your reference position."],
-    complete: ["You're all set", "Your screen is calibrated and your viewing position is saved. Starting the visual-acuity test."],
+    card: ["Match your card to the guide", isManualCardPhase
+      ? "Use a standard bank card to set your screen scale."
+      : "Hold a standard bank card flat against the screen and align its edges with the guide."],
+    face: ["Take your viewing position", "Center your face in the guide and hold still to save your viewing position."],
+    complete: ["You're all set", skipCardCalibration
+      ? "Your viewing position is saved. Starting the visual-acuity test."
+      : "Your screen is calibrated and your viewing position is saved. Starting the visual-acuity test."],
   };
-
-  const camBadge = {
-    padding: "7px 12px", borderRadius: 999, background: "rgba(0,0,0,.72)", color: "#fff", fontSize: "var(--acebedo-font-sm)", fontWeight: 700,
-  };
-  const green = "var(--acebedo-success)";
 
   return (
-    <section className="vision-setup">
-      <div className="vision-setup__layout">
-        {/* LEFT: camera */}
-        <div
-          ref={cameraContainerRef}
-          style={{
-            position: "relative", width: "min(100%, calc((100vh - 150px) * 16 / 9))", aspectRatio: "16 / 9",
-            overflow: "hidden", borderRadius: 24, background: "var(--acebedo-camera-bg)", boxShadow: "0 24px 60px rgba(20,24,35,.14)",
-          }}
-        >
+    <VisionTestLayout
+      alignPanels
+      title={titles[phase][0]}
+      instruction={titles[phase][1]}
+      testSurface={isManualCardPhase ? (
+        <div className="vision-setup__manual-card">
+          <div className="vision-setup__manual-guide-area">
+            <div
+              ref={guideRef}
+              className="vision-setup__manual-guide"
+              style={{ width: manualGuideWidth, aspectRatio: CARD_RATIO }}
+              aria-hidden="true"
+            />
+          </div>
+          <div className="vision-setup__card-controls" aria-label="Adjust card outline" role="group">
+            <button
+              type="button"
+              className="acebedo-btn acebedo-btn-secondary"
+              aria-label="Make card outline smaller"
+              aria-keyshortcuts="A ArrowLeft"
+              disabled={cardStatus === "complete"}
+              onClick={() => resizeManualGuide(-1)}
+            >
+              {"\u2212"}
+            </button>
+            <button
+              type="button"
+              className="acebedo-btn acebedo-btn-secondary"
+              aria-label="Make card outline larger"
+              aria-keyshortcuts="D ArrowRight"
+              disabled={cardStatus === "complete"}
+              onClick={() => resizeManualGuide(1)}
+            >
+              +
+            </button>
+          </div>
+          <p className="vision-setup__card-shortcuts">Keyboard: A or ← to shrink, D or → to enlarge.</p>
+        </div>
+      ) : (
+        <div className="vision-test__camera-monitor">
           <video
             ref={videoRef} muted autoPlay playsInline
-            style={{ position: "absolute", inset: 0, width: "100%", height: "100%", display: "block", objectFit: "cover", transform: "scaleX(-1)", background: "var(--acebedo-camera-bg)" }}
+            className={cameraStatus === "ready" ? undefined : "is-waiting"}
+            aria-label="Live camera preview"
           />
 
-          <div style={{ position: "absolute", top: 14, left: 14, right: 14, display: "flex", justifyContent: "space-between", pointerEvents: "none", zIndex: 5 }}>
-            <div style={camBadge}>{phase === "face" ? "Viewing position" : phase === "card" ? "Screen calibration" : "Setup"}</div>
-            <div style={{ ...camBadge, background: phase === "complete" || (phase === "card" && cardAligned) ? green : camBadge.background }}>
-              {phase === "face" ? faceBadge : phase === "card" ? cardBadge : "Ready"}
+          {cameraStatus === "ready" && (
+            <div className="vision-test__camera-badges vision-setup__overlays" role="status">
+              <span className={`vision-test__camera-badge${previewConfirmed ? " is-good" : ""}`}>
+                {phase === "face" ? faceBadge : phase === "card" ? cardBadge : "Ready"}
+              </span>
             </div>
-          </div>
+          )}
+          {cameraStatus !== "ready" && (
+            <p className="vision-test__camera-instruction" role="status">
+              {cameraStatus === "error" ? "Camera unavailable." : "Starting your camera."}
+            </p>
+          )}
 
-          {phase === "face" && (
+          {phase === "face" && cameraStatus === "ready" && (
             <>
               <div ref={faceGuideRef} style={{ position: "absolute", left: "50%", top: "50%", width: "min(30%, 300px)", aspectRatio: "0.78 / 1", transform: "translate(-50%, -50%)", pointerEvents: "none", zIndex: 3 }}>
-                <div style={{ position: "absolute", inset: "0 7% 7%", borderRadius: "47% 47% 42% 42% / 39% 39% 48% 48%", background: "rgba(255,255,255,.035)", boxShadow: "0 0 0 9999px rgba(0,0,0,.66)", border: isFaceReady ? "2px solid var(--acebedo-camera-ok)" : "2px solid rgba(255,255,255,.88)", transition: "border-color .25s ease" }} />
+                <div style={{ position: "absolute", inset: "-5% -8%", borderRadius: "47% 47% 42% 42% / 39% 39% 48% 48%", boxShadow: "0 0 0 9999px rgba(0,0,0,.18)", border: isFaceReady ? "2px solid var(--acebedo-camera-ok)" : "2px solid rgba(255,255,255,.88)", transition: "border-color .25s ease" }} />
                 <div style={{ position: "absolute", left: "12%", right: "12%", top: "42%", height: 1, background: isFaceReady ? "rgba(40,212,155,.9)" : "rgba(255,255,255,.65)" }} />
                 <div style={{ position: "absolute", left: "50%", top: "42%", width: 18, height: 18, transform: "translate(-50%, -50%)", border: isFaceReady ? "2px solid var(--acebedo-camera-ok)" : "2px solid rgba(255,255,255,.88)", borderRadius: "50%" }} />
               </div>
 
-              <div style={{ position: "absolute", left: "50%", bottom: 16, transform: "translateX(-50%)", maxWidth: "calc(100% - 32px)", padding: "10px 18px", borderRadius: 999, background: isFaceReady ? "rgba(19,168,117,.94)" : "rgba(0,0,0,.78)", color: "#fff", fontSize: "var(--acebedo-font-body)", fontWeight: 600, textAlign: "center", zIndex: 5, pointerEvents: "none" }}>
+              <p className="vision-test__camera-instruction vision-setup__overlays">
                 {faceMessage}
-              </div>
+              </p>
             </>
           )}
 
-          {phase === "card" && (
+          {phase === "card" && cameraStatus === "ready" && (
             <>
               <div
                 ref={guideRef}
                 style={{
-                  position: "absolute", left: "50%", top: "50%", width: "clamp(280px, 62%, 560px)",
+                  position: "absolute", left: "50%", top: "50%", width: "min(560px, 92%, max(280px, 62%))",
                   aspectRatio: `${CARD_WIDTH_MM} / ${CARD_HEIGHT_MM}`, transform: "translate(-50%, -50%)",
                   border: cardAligned ? "4px solid var(--acebedo-camera-ok)" : "3px dashed rgba(255,255,255,.92)", borderRadius: 16,
                   background: "rgba(255,255,255,.04)",
@@ -716,7 +847,7 @@ export default function EnvironmentSetup({ onContinue, onComplete }) {
                 {[["top", "left"], ["top", "right"], ["bottom", "left"], ["bottom", "right"]].map(([v, h]) => (
                   <div key={v + h} style={{ position: "absolute", [v]: -2, [h]: -2, width: 24, height: 24, boxSizing: "border-box", zIndex: 2, [`border${cap(v)}`]: "4px solid #fff", [`border${cap(h)}`]: "4px solid #fff", [`border${cap(v)}${cap(h)}Radius`]: 16 }} />
                 ))}
-                <div style={{ position: "absolute", left: "50%", top: "50%", transform: "translate(-50%, -50%)", padding: "8px 14px", borderRadius: 999, background: cardAligned ? green : "rgba(0,0,0,.78)", color: "#fff", fontSize: "var(--acebedo-font-body)", fontWeight: 700, whiteSpace: "nowrap", zIndex: 3 }}>
+                <div style={{ position: "absolute", left: "50%", top: "50%", transform: "translate(-50%, -50%)", padding: "8px 14px", borderRadius: 999, background: cardAligned ? "var(--acebedo-success)" : "rgba(0,0,0,.78)", color: "#fff", fontSize: "var(--acebedo-font-body)", fontWeight: 700, whiteSpace: "nowrap", zIndex: 3 }}>
                   {cardAligned ? "Hold still" : "Align card here"}
                 </div>
               </div>
@@ -725,9 +856,9 @@ export default function EnvironmentSetup({ onContinue, onComplete }) {
                 <div style={{ position: "absolute", ...candidateStyle, border: cardAligned ? "3px solid var(--acebedo-camera-ok)" : "2px solid rgba(255,255,255,.85)", borderRadius: 16, pointerEvents: "none", zIndex: 3, transition: "all .15s cubic-bezier(0.2, 0.8, 0.2, 1)" }} />
               )}
 
-              <div style={{ position: "absolute", left: "50%", bottom: 16, transform: "translateX(-50%)", width: "min(640px, calc(100% - 32px))", padding: "10px 18px", borderRadius: 999, background: cardAligned ? "rgba(19,168,117,.94)" : "rgba(0,0,0,.78)", color: "#fff", fontSize: "var(--acebedo-font-body)", fontWeight: 600, textAlign: "center", zIndex: 5, pointerEvents: "none" }}>
+              <p className="vision-test__camera-instruction vision-setup__overlays">
                 {cardMessage}
-              </div>
+              </p>
             </>
           )}
 
@@ -740,12 +871,14 @@ export default function EnvironmentSetup({ onContinue, onComplete }) {
               </div>
             </div>
           )}
+          <canvas ref={processingCanvasRef} width={ANALYSIS_WIDTH} height={ANALYSIS_HEIGHT} hidden />
         </div>
-
-        {/* RIGHT: one compact panel, no scrolling */}
-        <div style={{ display: "flex", flexDirection: "column", gap: 16, minWidth: 0 }}>
+      )}
+      assessment={(
+        <div>
+          <h2 className="vision-test__section-label">Setup status</h2>
           {/* Substep tracker (Setup is one stage; calibration is a substep) */}
-          <div>
+          {!skipCardCalibration && <div>
             <div style={{ display: "flex", gap: 6 }}>
               {["card", "face"].map((p) => {
                 const done = phase === "complete" || (p === "card" && phase === "face");
@@ -756,31 +889,23 @@ export default function EnvironmentSetup({ onContinue, onComplete }) {
             <div style={{ marginTop: 8, color: "var(--acebedo-text-muted)", fontSize: "var(--acebedo-font-sm)", fontWeight: 700 }}>
               {phase === "card" ? "Setup · Step 1 of 2: Screen calibration" : "Setup · Step 2 of 2: Viewing position"}
             </div>
-          </div>
+          </div>}
 
-          <div>
-            <h1 style={{ margin: 0, color: "var(--acebedo-text)", fontFamily: "var(--font-brand)", fontSize: "clamp(26px, 2.6vw, 36px)", lineHeight: 1.1 }}>
-              {titles[phase][0]}
-            </h1>
-            <p style={{ margin: "10px 0 0", color: "var(--acebedo-text-muted)", fontSize: "var(--acebedo-font-body)", lineHeight: 1.6 }}>{titles[phase][1]}</p>
-          </div>
-
-          {/* Compact status rows */}
-          <div style={{ display: "grid", gap: 8 }}>
+          <div aria-live="polite">
             <StatusRow
               title="Camera"
               Icon={CameraIcon}
               SuccessIcon={CheckCircleIcon}
-              state={cameraStatus === "ready" ? "success" : cameraStatus === "error" ? "error" : "loading"}
-              text={cameraStatus === "ready" ? "Ready" : cameraStatus === "error" ? "Unavailable" : "Starting..."}
+              state={isManualCardPhase ? "idle" : cameraStatus === "ready" ? "success" : cameraStatus === "error" ? "error" : "loading"}
+              text={isManualCardPhase ? "Starts after calibration" : cameraStatus === "ready" ? "Ready" : cameraStatus === "error" ? "Unavailable" : "Starting..."}
             />
-            <StatusRow
+            {!skipCardCalibration && <StatusRow
               title="Screen calibration"
               Icon={CardIcon}
               SuccessIcon={CheckCircleIcon}
               state={cardStatus === "complete" ? "success" : cardStatus === "error" ? "error" : phase === "card" ? "loading" : "idle"}
-              text={cardStatus === "complete" ? "Calibration complete" : cardAligned ? "Card aligned" : cardStatus === "error" ? "Detection error" : "Looking for your card..."}
-            />
+              text={cardStatus === "complete" ? "Calibration complete" : isManualCardPhase ? "Match the outline" : cardAligned ? "Card aligned" : cardStatus === "error" ? "Detection error" : "Looking for your card..."}
+            />}
             <StatusRow
               title="Viewing position"
               Icon={UserIcon}
@@ -790,17 +915,32 @@ export default function EnvironmentSetup({ onContinue, onComplete }) {
             />
           </div>
 
-          {/* Instructions */}
-          <div style={{ padding: 16, borderRadius: 16, background: "var(--acebedo-surface)", border: "1px solid var(--acebedo-border)" }}>
+          {error && <p className="acebedo-error" role="alert">{error}</p>}
+        </div>
+      )}
+      responses={(
+        <div className="vision-setup__instructions">
+          <h2 className="vision-test__section-label">Setup instructions</h2>
+          <div className="vision-test__panel-copy">
             {phase === "face" && (
-              <ol style={{ margin: 0, paddingLeft: 20, listStyle: "decimal", color: "var(--acebedo-text-muted)", fontSize: "var(--acebedo-font-body)", lineHeight: 1.7 }}>
-                <li>Put your card down and sit as you will for the test.</li>
+              <ol>
+                <li>{viewingPositionInstruction}</li>
                 <li>Fit your face inside the oval.</li>
-                <li>Hold still. The camera preview is hidden once the test starts.</li>
+                <li>Hold still until your viewing position is saved.</li>
               </ol>
             )}
-            {phase === "card" && (
-              <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+            {isManualCardPhase && (
+              <>
+                <ol>
+                  <li>Hold the card flat against the screen.</li>
+                  <li>Adjust the outline until its edges match your card.</li>
+                  <li>Put the card down, then confirm the size.</li>
+                </ol>
+                <p>If the card is wider than the preview on your phone, turn it sideways.</p>
+              </>
+            )}
+            {phase === "card" && !isManualCardPhase && (
+              <div>
                 <div style={{ color: "var(--acebedo-text-muted)", fontSize: "var(--acebedo-font-body)", lineHeight: 1.6 }}>
                   <strong style={{ color: "var(--acebedo-red-hover)" }}>How to hold your card</strong>
                   <br />
@@ -816,105 +956,57 @@ export default function EnvironmentSetup({ onContinue, onComplete }) {
             )}
           </div>
 
-          {error && (
-            <div style={{ padding: "12px 14px", borderRadius: 12, background: "var(--acebedo-error-bg)", border: "1px solid var(--acebedo-error-border)", color: "var(--acebedo-red-hover)", fontSize: "var(--acebedo-font-body)", lineHeight: 1.5 }}>
-              {error}
-            </div>
+          {isManualCardPhase && (
+            <button
+              type="button"
+              className="acebedo-btn acebedo-btn-primary"
+              disabled={cardStatus === "complete"}
+              onClick={() => finishCalibration()}
+            >
+              {cardStatus === "complete" ? "Size confirmed" : "Confirm size"}
+            </button>
           )}
 
-          {DEMO_MODE && phase === "card" && cardStatus !== "complete" && (
-            <button type="button" onClick={() => finishCalibration(true)} style={{ minHeight: 44, border: "none", borderRadius: 12, background: "var(--acebedo-red)", color: "#fff", fontWeight: 700, cursor: "pointer" }}>
+          {DEMO_MODE && phase === "card" && !isManualCardPhase && cardStatus !== "complete" && (
+            <button type="button" onClick={() => finishCalibration(true)} disabled={cameraStatus !== "ready"} className="acebedo-btn acebedo-btn-primary">
               Skip card detection
             </button>
           )}
 
           {phase === "card" && cardStatus === "error" && (
-            <button type="button" onClick={retryCardDetection} style={{ minHeight: 44, border: "none", borderRadius: 12, background: "var(--acebedo-red)", color: "#fff", fontWeight: 700, cursor: "pointer" }}>
+            <button type="button" onClick={retryCardDetection} className="acebedo-btn acebedo-btn-primary">
               Retry card detection
             </button>
           )}
-
-          <p style={{ margin: 0, color: "var(--acebedo-text-muted)", fontSize: "var(--acebedo-font-sm)", lineHeight: 1.6 }}>
-            Preliminary digital vision screening. It does not replace a comprehensive eye examination or provide a prescription. Your camera feed is processed on this device and is not stored.
-          </p>
         </div>
-      </div>
-
-      {/* hidden processing canvas */}
-      <canvas
-        ref={processingCanvasRef} width={ANALYSIS_WIDTH} height={ANALYSIS_HEIGHT} aria-hidden="true"
-        style={{ position: "fixed", width: 1, height: 1, left: -10000, top: -10000, opacity: 0, pointerEvents: "none" }}
-      />
-    </section>
+      )}
+      footer={(
+        <p className="vision-setup__footer">
+          Preliminary vision screening only. For a diagnosis or prescription, see an eye care professional. Your camera feed is processed on this device and is never stored.
+        </p>
+      )}
+    />
   );
 }
 
 /* ---------- Small UI components ---------- */
 
 function StatusRow({ title, state, text, Icon, SuccessIcon }) {
-  const styles = {
-    success: { color: "var(--acebedo-success)", symbol: "✓" },
-    error: { color: "var(--acebedo-error)", symbol: "!" },
-    loading: { color: "var(--acebedo-red)", symbol: "…" },
-    idle: { color: "var(--acebedo-text-muted)", symbol: "—" },
+  const colors = {
+    success: "var(--acebedo-success)",
+    error: "var(--acebedo-error)",
+    loading: "var(--acebedo-red)",
+    idle: "var(--acebedo-text-muted)",
   };
-
-  const s = styles[state] || styles.idle;
   const DisplayIcon = state === "success" ? SuccessIcon : Icon;
 
   return (
-    <div
-      style={{
-        display: "flex",
-        alignItems: "center",
-        gap: 10,
-        padding: "8px 12px",
-        borderRadius: 12,
-        background: "var(--acebedo-surface)",
-        border: "1px solid var(--acebedo-border)",
-      }}
-    >
-      <div
-        style={{
-          flex: "0 0 28px",
-          width: 28,
-          height: 28,
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-          color: s.color,
-          background: "transparent",
-        }}
-      >
-        {DisplayIcon ? (
-          <DisplayIcon size={22} strokeWidth={1.5} aria-hidden="true" />
-        ) : (
-          <span
-            style={{ color: s.color, fontWeight: 800, fontSize: 13 }}
-            aria-hidden="true"
-          >
-            {s.symbol}
-          </span>
-        )}
-      </div>
-
-      <div
-        style={{
-          minWidth: 0,
-          display: "flex",
-          justifyContent: "space-between",
-          gap: 8,
-          flex: 1,
-          fontSize: "var(--acebedo-font-body)",
-        }}
-      >
-        <span style={{ color: "var(--acebedo-text)", fontWeight: 700 }}>
-          {title}
-        </span>
-        <span style={{ color: "var(--acebedo-text-muted)" }}>
-          {text}
-        </span>
-      </div>
+    <div className="vision-setup__status">
+      <DisplayIcon size={20} strokeWidth={1.5} aria-hidden="true" style={{ color: colors[state] }} />
+      <span className="vision-setup__status-text">
+        <strong>{title}</strong>
+        <span>{text}</span>
+      </span>
     </div>
   );
 }

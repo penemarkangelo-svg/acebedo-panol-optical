@@ -7,6 +7,7 @@ import { ArrowLeftIcon, ArrowRightIcon, GlassesIcon } from "@solar-icons/react/l
 import toast from "react-hot-toast";
 import Header from "../components/Header";
 import Footer from "../components/Footer";
+import PageLoading from "../components/PageLoading";
 import ProductPhoto from "../components/ProductPhoto";
 import TryOnModal from "../components/TryOnModal";
 import { getProductCategory, isEyewearType, requiresLensPackage } from "../utils/productTypes";
@@ -302,16 +303,7 @@ export default function ProductDetailPage() {
     setActiveImageIndex(index);
   };
 
-  if (loading) {
-    return (
-      <div className="pdp-loading">
-        <div className="pdp-loading__panel">
-          <div className="pdp-loading__spinner" />
-          <p>Loading product...</p>
-        </div>
-      </div>
-    );
-  }
+  if (loading) return <PageLoading />;
 
   if (!product) return null;
 

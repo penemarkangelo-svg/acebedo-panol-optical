@@ -9,8 +9,8 @@
 .order-details__back { display: inline-flex; align-items: center; gap: 9px; color: #5C574F; font-size: var(--acebedo-font-md); text-decoration: none; }
 .order-details__back:hover { color: #1A1816; }
 .order-details__back svg { font-size: 10px; }
-.order-details__back-button { min-height: 34px; justify-self: start; margin: 0; padding: 0 11px; border: 1px solid #D8D4CC; border-radius: 3px; background: #FFF; color: #34312C; transition: background-color 120ms ease, border-color 120ms ease; }
-.order-details__back-button:hover { border-color: #C8C1B4; background: #E9E4D9; color: #34312C; }
+.order-details__back-button { justify-self: center; margin: 0; padding: 0; border: 0; background: transparent; color: #B8242F; text-decoration: none; text-underline-offset: 2px; }
+.order-details__back-button:hover { background: transparent; color: #B8242F; text-decoration: underline; }
 
 .order-details__heading {
   display: flex;

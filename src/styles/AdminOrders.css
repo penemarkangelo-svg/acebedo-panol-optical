@@ -1,7 +1,6 @@
 .apo-orders-page { display: flex; min-height: 100%; flex-direction: column; gap: 15px; padding: 20px 24px 24px; color: #1A1816; background: #fbfaf8; }
 .apo-admin-workspace-shell .apo-orders-page { padding: 14px 0 0; background: transparent; }
 .apo-orders-header { display: flex; align-items: flex-end; justify-content: space-between; gap: 18px; padding: 3px 0 17px; border-bottom: 1px solid #d8d4ca; }
-.apo-orders-eyebrow { margin: 0 0 5px; color: #B8242F; font-size: 11px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; }
 .apo-orders-header h1 { margin: 0; color: #1A1816; font-family: Georgia, "Times New Roman", serif; font-size: clamp(27px, 2.5vw, 34px); font-weight: 600; line-height: 1.12; }
 .apo-orders-subtitle { margin: 6px 0 0; color: #5C574F; font-size: 13px; line-height: 1.5; }
 .apo-orders-refresh { display: inline-flex; min-height: 36px; align-items: center; gap: 7px; padding: 0 11px; border: 1px solid #d8d4ca; border-radius: 4px; background: #fff; color: #1A1816; font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }

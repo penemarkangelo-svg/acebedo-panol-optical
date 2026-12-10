@@ -101,6 +101,10 @@
 .apo-appointment-detail-grid > div { min-width: 0; }
 .apo-appointment-detail-grid dt { margin-bottom: 4px; color: #5C574F; font-size: 11px; }
 .apo-appointment-detail-grid dd { overflow-wrap: anywhere; margin: 0; color: #1A1816; font-size: 13px; font-weight: 550; }
+.apo-appointment-visit-service { display: grid; gap: 4px; min-width: 0; margin: 0 0 16px; padding: 0 0 12px; border: 0; border-bottom: 1px solid #e2ded6; }
+.apo-appointment-visit-service legend { padding: 0; color: #1A1816; font-size: 13px; font-weight: 700; }
+.apo-appointment-visit-service label { display: flex; align-items: center; gap: 8px; min-height: 32px; font-size: 12px; cursor: pointer; }
+.apo-appointment-visit-service input { flex: none; margin: 0; accent-color: var(--apo-admin-brand, #b3131b); }
 .apo-appointment-notes { margin: 0; padding: 10px 11px; border: 1px solid #e2ded6; border-radius: 4px; background: #fff; color: #5C574F; font-size: 12px; line-height: 1.5; white-space: pre-wrap; }
 .apo-appointment-clinical-note { display: flex; gap: 8px; padding: 11px; border: 1px solid #e2ded6; border-radius: 4px; background: #f2f0ec; color: #5C574F; }
 .apo-appointment-clinical-note svg { flex: 0 0 auto; }
@@ -111,6 +115,11 @@
 .apo-appointment-status-actions select { min-width: 0; min-height: 40px; flex: 1; padding: 0 10px; border: 1px solid #d6d1c6; border-radius: 4px; background: #fff; color: #1A1816; font: inherit; font-size: 12px; }
 .apo-appointment-status-actions button { display: inline-flex; min-height: 40px; align-items: center; justify-content: center; gap: 6px; padding: 0 12px; border: 1px solid #292721; border-radius: 4px; background: #292721; color: #fff; font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
 .apo-appointment-status-actions button:disabled { opacity: .55; cursor: not-allowed; }
+.apo-consultation-payment-form { display: grid; gap: 10px; }
+.apo-consultation-payment-form p { margin: 0; }
+.apo-consultation-payment-form label { display: grid; gap: 5px; font-size: 12px; }
+.apo-consultation-payment-form input { width: 100%; min-height: 36px; padding: 0 9px; border: 1px solid #d6d1c6; border-radius: 4px; background: #fff; color: #1A1816; font: inherit; }
+.apo-appointment-status-actions .apo-consultation-payment-cancel { border-color: #d6d1c6; background: #fff; color: #1A1816; }
 .apo-appointment-drawer-footer > small { display: block; margin-top: 7px; color: #5C574F; font-size: 10px; }
 .apo-appointment-closed-note { margin: 0; color: #5C574F; font-size: 12px; }
 .apo-slot-form-heading, .apo-slot-form-actions { display: flex; align-items: center; gap: 10px; }

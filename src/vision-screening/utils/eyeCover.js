@@ -4,11 +4,12 @@ const EYE_CONTOUR_INDICES = {
   right: [33, 7, 163, 144, 145, 153, 154, 155, 133, 173, 157, 158, 159, 160, 161, 246],
 };
 
-function getEyeRegion(faceLandmarks, eye) {
+export function getEyeRegion(faceLandmarks, eye) {
   const indices = EYE_CONTOUR_INDICES[eye];
   if (!indices || !faceLandmarks || indices.some((index) => !faceLandmarks[index])) return null;
 
   const points = indices.map((index) => faceLandmarks[index]);
+  if (points.some(({ x, y }) => !Number.isFinite(x) || !Number.isFinite(y))) return null;
   const minX = Math.min(...points.map((point) => point.x));
   const maxX = Math.max(...points.map((point) => point.x));
   const minY = Math.min(...points.map((point) => point.y));
@@ -89,9 +90,18 @@ function polygonArea(polygon) {
   }, 0)) / 2;
 }
 
+export function projectEyeRegion(region, referenceAnchor, currentAnchor) {
+  const scale = currentAnchor.height / referenceAnchor.height;
+  return {
+    minX: currentAnchor.x + (region.minX - referenceAnchor.x) * scale,
+    maxX: currentAnchor.x + (region.maxX - referenceAnchor.x) * scale,
+    minY: currentAnchor.y + (region.minY - referenceAnchor.y) * scale,
+    maxY: currentAnchor.y + (region.maxY - referenceAnchor.y) * scale,
+  };
+}
+
 /** Returns the largest fraction of an eye region overlapped by a detected hand. */
-export function getHandEyeOverlap(faceLandmarks, handLandmarks, eye) {
-  const eyeRegion = getEyeRegion(faceLandmarks, eye);
+export function getHandRegionOverlap(eyeRegion, handLandmarks) {
   if (!eyeRegion || !Array.isArray(handLandmarks)) return 0;
 
   const eyeArea = (eyeRegion.maxX - eyeRegion.minX) * (eyeRegion.maxY - eyeRegion.minY);
@@ -104,6 +114,10 @@ export function getHandEyeOverlap(faceLandmarks, handLandmarks, eye) {
     const overlap = polygonArea(clipPolygonToRect(hull, eyeRegion)) / eyeArea;
     return Math.max(largestOverlap, overlap);
   }, 0);
+}
+
+export function getHandEyeOverlap(faceLandmarks, handLandmarks, eye) {
+  return getHandRegionOverlap(getEyeRegion(faceLandmarks, eye), handLandmarks);
 }
 
 export function isEyeCoveredByHand(faceLandmarks, handLandmarks, eye, minimumOverlap = 0.14) {

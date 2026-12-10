@@ -1,7 +1,7 @@
 import StatusIcon from "../../components/StatusIcon";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { RefreshCw } from "lucide-react";
+import { CalendarDays, RefreshCw, X } from "lucide-react";
 import {
   ArrowRightIcon,
   BagIcon,
@@ -14,6 +14,8 @@ import {
   PulseIcon,
 } from "@solar-icons/react/linear";
 import { supabase } from "../../lib/supabaseClient";
+import { getInventoryRows } from "../../utils/productInventory";
+import { getAdminSalesRange, getAdminSalesSummary } from "./adminSalesData";
 import "../../styles/AdminDashboard.css";
 
 const money = new Intl.NumberFormat("en-PH", {
@@ -31,13 +33,6 @@ function manilaDate(date = new Date()) {
   }).formatToParts(date);
   const value = Object.fromEntries(parts.map(({ type, value: part }) => [type, part]));
   return `${value.year}-${value.month}-${value.day}`;
-}
-
-function formatDay(dateString) {
-  return new Intl.DateTimeFormat("en-PH", {
-    timeZone: "Asia/Manila",
-    weekday: "short",
-  }).format(new Date(`${dateString}T12:00:00+08:00`));
 }
 
 function formatTime(value) {
@@ -59,7 +54,7 @@ function formatRelativeTime(value) {
   }).format(new Date(value));
 }
 
-const initialData = { payments: [], pendingPayments: [], orders: [], orderCount: 0, appointments: [], appointmentCount: 0, products: [], productCount: 0 };
+const initialData = { pendingPayments: [], orders: [], orderCount: 0, appointments: [], appointmentCount: 0, products: [], productCount: 0 };
 
 export default function AdminDashboard() {
   const [data, setData] = useState(initialData);
@@ -67,30 +62,79 @@ export default function AdminDashboard() {
   const [failures, setFailures] = useState({});
   const [searchQuery, setSearchQuery] = useState("");
   const [refreshKey, setRefreshKey] = useState(0);
+  const [salesPeriod, setSalesPeriod] = useState("last7");
+  const [salesRange, setSalesRange] = useState(() => getAdminSalesRange("last7"));
+  const [salesStart, setSalesStart] = useState(salesRange.startKey);
+  const [salesEnd, setSalesEnd] = useState(salesRange.lastKey);
+  const [salesRangeError, setSalesRangeError] = useState("");
+  const [salesResult, setSalesResult] = useState(null);
+  const [salesFilterOpen, setSalesFilterOpen] = useState(false);
+  const salesFilterRef = useRef(null);
+  const salesFilterButtonRef = useRef(null);
+  const salesFilterSelectRef = useRef(null);
   const today = manilaDate();
   const dateLabel = new Intl.DateTimeFormat("en-PH", {
     dateStyle: "full",
     timeZone: "Asia/Manila",
   }).format(new Date());
-  const weekStart = new Date(`${today}T00:00:00+08:00`);
-  weekStart.setUTCDate(weekStart.getUTCDate() - 6);
-  const weekStartDate = manilaDate(weekStart);
+
+  useEffect(() => {
+    if (!salesFilterOpen) return undefined;
+    salesFilterSelectRef.current?.focus();
+    function dismissOutside(event) {
+      if (!salesFilterRef.current?.contains(event.target)) setSalesFilterOpen(false);
+    }
+    function dismissOnEscape(event) {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      setSalesFilterOpen(false);
+      salesFilterButtonRef.current?.focus();
+    }
+    document.addEventListener("pointerdown", dismissOutside);
+    document.addEventListener("focusin", dismissOutside);
+    document.addEventListener("keydown", dismissOnEscape);
+    return () => {
+      document.removeEventListener("pointerdown", dismissOutside);
+      document.removeEventListener("focusin", dismissOutside);
+      document.removeEventListener("keydown", dismissOnEscape);
+    };
+  }, [salesFilterOpen]);
+
+  function closeSalesFilter() {
+    setSalesFilterOpen(false);
+    salesFilterButtonRef.current?.focus();
+  }
+
+  useEffect(() => {
+    const controller = new AbortController();
+    async function loadSales() {
+      let summary = null;
+      try {
+        const result = await supabase.rpc("get_order_payment_records").abortSignal(controller.signal);
+        summary = getAdminSalesSummary(result, salesRange);
+      } catch {
+        // Keep unavailable data distinct from a successful range with zero sales.
+      }
+      if (!controller.signal.aborted) setSalesResult({ range: salesRange, refreshKey, summary });
+    }
+    loadSales();
+    return () => controller.abort();
+  }, [salesRange, refreshKey]);
 
   useEffect(() => {
     let current = true;
     async function loadDashboard() {
       setLoading(true);
-      const [paymentsResult, pendingPaymentsResult, ordersResult, appointmentsResult, productsResult] = await Promise.all([
-        supabase.from("payments").select("id, amount, status, paid_at, created_at").gte("paid_at", `${weekStartDate}T00:00:00+08:00`).order("paid_at", { ascending: true }).limit(250),
+      const [pendingPaymentsResult, ordersResult, appointmentsResult, productsResult] = await Promise.all([
         supabase.from("payments").select("id, amount, status").eq("status", "pending"),
         supabase.from("orders").select("id, customer_name, order_status, total, created_at, updated_at", { count: "exact" }).order("created_at", { ascending: false }).limit(5),
         supabase.from("appointments").select("id, customer_name, appointment_time, status", { count: "exact" }).eq("appointment_date", today).order("appointment_time", { ascending: true }).limit(12),
-        supabase.from("products").select("id, name, stock, updated_at", { count: "exact" }).lte("stock", 0).order("updated_at", { ascending: false }).limit(8),
+        supabase.from("products").select("id, name, type, stock, reserved_stock, low_stock_threshold, product_colors(id, color_name, stock, reserved_stock, low_stock_threshold)").order("name", { ascending: true }),
       ]);
 
       if (!current) return;
+      const outOfStockItems = getInventoryRows(productsResult.data || []).filter((row) => row.status === "out");
       const results = [
-        ["payments", paymentsResult],
         ["pendingPayments", pendingPaymentsResult],
         ["orders", ordersResult],
         ["appointments", appointmentsResult],
@@ -98,41 +142,56 @@ export default function AdminDashboard() {
       ];
       setFailures(Object.fromEntries(results.map(([name, result]) => [name, Boolean(result.error)])));
       setData({
-        payments: paymentsResult.data || [],
         pendingPayments: pendingPaymentsResult.data || [],
         orders: ordersResult.data || [],
         orderCount: ordersResult.count || 0,
         appointments: appointmentsResult.data || [],
         appointmentCount: appointmentsResult.count || 0,
-        products: productsResult.data || [],
-        productCount: productsResult.count || 0,
+        products: outOfStockItems,
+        productCount: outOfStockItems.length,
       });
       setLoading(false);
     }
     loadDashboard();
     return () => { current = false; };
-  }, [today, weekStartDate, refreshKey]);
+  }, [today, refreshKey]);
 
-  const paidPayments = data.payments.filter((payment) => payment.status === "paid" && payment.paid_at);
-  const salesTotal = paidPayments.reduce((sum, payment) => sum + Number(payment.amount || 0), 0);
-  const dailySales = useMemo(() => {
-    const values = Array.from({ length: 7 }, (_, index) => {
-      const day = new Date(`${weekStartDate}T12:00:00+08:00`);
-      day.setUTCDate(day.getUTCDate() + index);
-      const date = manilaDate(day);
-      const amount = paidPayments.reduce((sum, payment) => {
-        return payment.paid_at.slice(0, 10) === date ? sum + Number(payment.amount || 0) : sum;
-      }, 0);
-      return { date, label: formatDay(date), amount };
-    });
-    return values;
-  }, [paidPayments, weekStartDate]);
+  const salesLoading = salesResult?.range !== salesRange || salesResult?.refreshKey !== refreshKey;
+  const salesSummary = salesLoading ? null : salesResult.summary;
+  const dailySales = useMemo(() => salesSummary?.points || getAdminSalesSummary({ data: [] }, salesRange).points, [salesSummary, salesRange]);
   const maxSales = Math.max(...dailySales.map((day) => day.amount), 1);
+  const salesUnavailable = salesLoading || !salesSummary;
+  const salesChartMessage = salesLoading ? "Loading sales overview."
+    : !salesSummary ? "Sales data is unavailable or incomplete for this period."
+      : salesSummary.count === 0 ? "No verified payments recorded in this period." : "";
+
+  function changeSalesPeriod(value) {
+    setSalesPeriod(value);
+    setSalesRangeError("");
+    if (value !== "custom") {
+      const range = getAdminSalesRange(value);
+      setSalesRange(range);
+      setSalesStart(range.startKey);
+      setSalesEnd(range.lastKey);
+      closeSalesFilter();
+    }
+  }
+
+  function applySalesDates(event) {
+    event.preventDefault();
+    if (salesPeriod !== "custom") return;
+    const range = getAdminSalesRange("custom", salesStart, salesEnd);
+    setSalesRangeError(range ? "" : "Choose valid dates with the start on or before the end, up to today.");
+    if (range) {
+      setSalesRange(range);
+      closeSalesFilter();
+    }
+  }
   const pendingAppointments = data.appointments.filter((appointment) => appointment.status === "pending");
   const normalizedSearch = searchQuery.trim().toLowerCase();
   const matchesSearch = (...values) => !normalizedSearch || values.some((value) => String(value ?? "").toLowerCase().includes(normalizedSearch));
   const visibleOrders = data.orders.filter((order) => matchesSearch(order.id, order.customer_name, order.order_status));
-  const visibleProducts = data.products.filter((product) => matchesSearch(product.name));
+  const visibleProducts = data.products.filter((row) => matchesSearch(row.product.name, row.color?.color_name));
   const visibleAppointments = data.appointments.filter((appointment) => matchesSearch(appointment.customer_name, appointment.status, appointment.appointment_time));
   const latestActivity = visibleOrders.slice(0, 4);
   const displayedSearchMatches = visibleOrders.length + Math.min(visibleProducts.length, 5) + Math.min(visibleAppointments.length, 5);
@@ -142,6 +201,7 @@ export default function AdminDashboard() {
   const hasActionFailures = failures.pendingPayments || failures.appointments || failures.products;
   const retryDashboard = () => {
     setLoading(true);
+    if (salesPeriod !== "custom") setSalesRange(getAdminSalesRange(salesPeriod));
     setRefreshKey((key) => key + 1);
   };
 
@@ -163,23 +223,46 @@ export default function AdminDashboard() {
       </header>
 
       <section className="apo-dashboard-metrics" aria-label="Business overview">
-        <article className="apo-metric-card apo-metric-card--brand"><div className="apo-metric-label"><span>Payments collected</span><CardIcon size={16} /></div><strong>{loading || failures.payments ? "—" : money.format(salesTotal)}</strong><small>{failures.payments ? "Payment data unavailable" : "Verified payments · last 7 days"}</small></article>
+        <article className="apo-metric-card apo-metric-card--brand"><div className="apo-metric-label"><span>Payments collected</span><CardIcon size={16} /></div><strong>{salesUnavailable ? "—" : money.format(salesSummary.total)}</strong><small>{!salesLoading && !salesSummary ? "Payment data unavailable" : `Verified payments · ${salesRange.label}`}</small></article>
         <article className="apo-metric-card"><div className="apo-metric-label"><span>Orders received</span><BagIcon size={16} /></div><strong>{loading || failures.orders ? "—" : data.orderCount}</strong><small>{failures.orders ? "Order data unavailable" : "All recorded orders"}</small></article>
         <article className="apo-metric-card"><div className="apo-metric-label"><span>Today’s appointments</span><CalendarIcon size={16} /></div><strong>{loading || failures.appointments ? "—" : data.appointmentCount}</strong><small>{failures.appointments ? "Appointment data unavailable" : `${pendingAppointments.length} awaiting confirmation`}</small></article>
-        <article className="apo-metric-card apo-metric-card--alert"><div className="apo-metric-label"><span>Out of stock</span><BoxIcon size={16} /></div><strong>{loading || failures.products ? "—" : data.productCount}</strong><small>{failures.products ? "Stock data unavailable" : "Products with no stock"}</small></article>
+        <article className="apo-metric-card apo-metric-card--alert"><div className="apo-metric-label"><span>Out of stock</span><BoxIcon size={16} /></div><strong>{loading || failures.products ? "-" : data.productCount}</strong><small>{failures.products ? "Stock data unavailable" : "Inventory items with no available units"}</small></article>
       </section>
 
       <div className="apo-dashboard-columns">
         <div className="apo-dashboard-primary-column">
           <section className="apo-dashboard-panel apo-sales-panel">
-            <div className="apo-panel-heading"><div><h2>Sales overview</h2><p>Verified payments for the last seven days</p></div><button type="button" className="apo-sales-refresh" onClick={retryDashboard} disabled={loading} aria-label={loading ? "Refreshing dashboard data" : "Refresh dashboard data"} title={loading ? "Refreshing…" : "Refresh dashboard data"}><RefreshCw size={16} aria-hidden="true" /></button></div>
-            <div className="apo-sales-summary"><strong>{loading || failures.payments ? "—" : paidPayments.length}</strong><span><GraphUpIcon size={14} /> Verified transactions</span></div>
-            <div className="apo-sales-chart" role={loading || failures.payments ? "group" : "img"} aria-label="Daily verified payments for the last seven days">
-              {loading ? <p className="apo-chart-unavailable" role="status">Loading sales overview…</p>
-                : failures.payments ? <p className="apo-chart-unavailable" role="status">Sales data is unavailable right now.</p>
-                  : dailySales.map((day) => <div className="apo-chart-day" key={day.date}><span className="apo-chart-value">{day.amount ? money.format(day.amount) : ""}</span><div className="apo-chart-track"><div className={`apo-chart-bar${day.date === today ? " is-today" : ""}`} style={{ height: `${Math.max(day.amount ? (day.amount / maxSales) * 100 : 0, 2)}%` }} /></div><span className="apo-chart-label">{day.date === today ? "Today" : day.label}</span></div>)}
+            <div className="apo-panel-heading"><div><h2>Sales overview</h2><p>Verified payments · {salesRange.label} (PHT)</p></div>
+              <div className="apo-sales-heading-actions">
+                <div className="apo-sales-filter-anchor" ref={salesFilterRef}>
+                  <button ref={salesFilterButtonRef} type="button" className="apo-sales-filter-toggle" aria-expanded={salesFilterOpen} aria-haspopup="dialog" aria-controls="apo-sales-date-filter" onClick={() => setSalesFilterOpen((open) => !open)}><CalendarDays size={16} aria-hidden="true" />Dates</button>
+                  {salesFilterOpen && <div id="apo-sales-date-filter" className="apo-sales-filter-popover" role="dialog" aria-label="Sales date filter">
+                    <div className="apo-sales-filter-heading"><h3>Sales period</h3><button type="button" onClick={closeSalesFilter} aria-label="Close sales date filter"><X size={16} aria-hidden="true" /></button></div>
+                    <form className="apo-sales-filters" onSubmit={applySalesDates}>
+                      <label><span>Period</span><select ref={salesFilterSelectRef} value={salesPeriod} onChange={(event) => changeSalesPeriod(event.target.value)}><option value="last7">Last 7 days</option><option value="last30">Last 30 days</option><option value="month">This month</option><option value="custom">Custom dates</option></select></label>
+                      {salesPeriod === "custom" && <>
+                        <label><span>From</span><input type="date" value={salesStart} max={salesEnd || today} required onChange={(event) => { setSalesStart(event.target.value); setSalesRangeError(""); }} /></label>
+                        <label><span>To</span><input type="date" value={salesEnd} min={salesStart || undefined} max={today} required onChange={(event) => { setSalesEnd(event.target.value); setSalesRangeError(""); }} /></label>
+                        <button type="submit">Apply dates</button>
+                      </>}
+                    </form>
+                    {salesRangeError && <p className="apo-sales-range-error" role="alert">{salesRangeError}</p>}
+                  </div>}
+                </div>
+                <button type="button" className="apo-sales-refresh" onClick={retryDashboard} disabled={salesLoading} aria-label={salesLoading ? "Refreshing sales data" : "Refresh sales data"} title={salesLoading ? "Refreshing." : "Refresh sales data"}><RefreshCw size={16} aria-hidden="true" /></button>
+              </div>
             </div>
-            {!loading && !failures.payments && paidPayments.length === 0 && <p className="apo-dashboard-empty-note">No verified payments recorded in this period.</p>}
+            <div className="apo-sales-summary"><strong>{salesUnavailable ? "—" : salesSummary.count}</strong><span><GraphUpIcon size={14} /> Verified transactions{salesRange.byMonth ? " · Shown by month" : ""}</span></div>
+            <div className="apo-sales-chart-wrap" role="region" aria-label="Sales chart" tabIndex={0}>
+              <div className={`apo-sales-chart${salesChartMessage ? " is-empty" : ""}`} style={{ "--apo-sales-columns": dailySales.length, minWidth: `${Math.max(7, dailySales.length) * (salesRange.byMonth ? 72 : 54)}px` }} role={salesChartMessage ? "group" : "img"} aria-label={`Verified payments for ${salesRange.label}, ${salesRange.byMonth ? "by month" : "by day"}`} aria-busy={salesLoading}>
+                {dailySales.map((day) => <div className="apo-chart-day" key={day.key} title={day.key} aria-hidden={salesUnavailable || undefined}>
+                  <span className="apo-chart-value">{!salesUnavailable && day.amount ? money.format(day.amount) : ""}</span>
+                  <div className="apo-chart-track"><div className={`apo-chart-bar${day.key === today ? " is-today" : ""}`} style={{ height: `${!salesUnavailable && day.amount ? (day.amount / maxSales) * 100 : 0}%` }} /></div>
+                  <span className="apo-chart-label">{day.key === today ? "Today" : day.label}</span>
+                </div>)}
+              </div>
+              {salesChartMessage && <p className="apo-sales-chart-message" role="status">{salesChartMessage}</p>}
+            </div>
           </section>
 
           <section className="apo-dashboard-panel apo-table-panel">
@@ -193,9 +276,9 @@ export default function AdminDashboard() {
           </section>
 
           <section className="apo-dashboard-panel apo-table-panel apo-stock-panel">
-            <div className="apo-panel-heading"><div><h2>Stock needs attention</h2><p>Products currently at zero stock</p></div><span className="apo-panel-count">{loading ? "—" : data.products.length} items</span></div>
-            <div className="apo-dashboard-table-wrap" role="region" aria-label="Out-of-stock products table" tabIndex="0"><table className="apo-dashboard-table apo-dashboard-table--stock"><thead><tr><th>Product</th><th>On hand</th><th>Status</th></tr></thead><tbody>
-              {visibleProducts.slice(0, 5).map((product) => <tr key={product.id}><td>{product.name}</td><td>{product.stock ?? 0}</td><td><span className="apo-stock-flag"><DangerIcon size={13} />Out of stock</span></td></tr>)}
+            <div className="apo-panel-heading"><div><h2>Stock needs attention</h2><p>Products and color variants with no available units</p></div><span className="apo-panel-count">{loading || failures.products ? "-" : data.productCount} items</span></div>
+            <div className="apo-dashboard-table-wrap" role="region" aria-label="Out-of-stock inventory table" tabIndex="0"><table className="apo-dashboard-table apo-dashboard-table--stock"><thead><tr><th>Product / color</th><th>Available</th><th>Status</th></tr></thead><tbody>
+              {visibleProducts.slice(0, 5).map((row) => <tr key={row.id}><td>{row.product.name}{row.color ? ` · ${row.color.color_name}` : ""}</td><td>{row.available}</td><td><span className="apo-stock-flag"><DangerIcon size={13} />Out of stock</span></td></tr>)}
               {!loading && failures.products && <tr><td colSpan="3" className="apo-dashboard-table-empty">Stock information is unavailable right now.</td></tr>}
               {!loading && !failures.products && visibleProducts.length === 0 && <tr><td colSpan="3" className="apo-dashboard-table-empty">{normalizedSearch ? "No matching products in the stock list." : "No out-of-stock products found."}</td></tr>}
               {loading && <tr><td colSpan="3" className="apo-dashboard-table-empty">Loading stock…</td></tr>}
@@ -212,7 +295,7 @@ export default function AdminDashboard() {
             {loading ? <p className="apo-side-empty" role="status">Checking tasks…</p> : <>
               {!failures.pendingPayments && data.pendingPayments.length > 0 && <Link to="/admin/orders" className="apo-action-row"><span className="apo-action-icon"><CardIcon size={16} /></span><span><strong>Review {data.pendingPayments.length} pending {data.pendingPayments.length === 1 ? "payment" : "payments"}</strong><small>Check the linked orders</small></span><ArrowRightIcon size={15} /></Link>}
               {!failures.appointments && pendingAppointments.length > 0 && <Link to="/admin/appointments" className="apo-action-row"><span className="apo-action-icon"><CalendarIcon size={16} /></span><span><strong>Review {pendingAppointments.length} pending {pendingAppointments.length === 1 ? "appointment" : "appointments"}</strong><small>Pending appointments today</small></span><ArrowRightIcon size={15} /></Link>}
-              {!failures.products && data.productCount > 0 && <Link to="/admin/inventory" className="apo-action-row"><span className="apo-action-icon"><DangerIcon size={16} /></span><span><strong>Review {data.productCount} out-of-stock {data.productCount === 1 ? "product" : "products"}</strong><small>Check inventory availability</small></span><ArrowRightIcon size={15} /></Link>}
+              {!failures.products && data.productCount > 0 && <Link to="/admin/inventory" className="apo-action-row"><span className="apo-action-icon"><DangerIcon size={16} /></span><span><strong>Review {data.productCount} out-of-stock {data.productCount === 1 ? "item" : "items"}</strong><small>Check inventory availability</small></span><ArrowRightIcon size={15} /></Link>}
               {!hasPendingActions && !hasActionFailures && <p className="apo-side-empty">No tasks need attention right now.</p>}
               {hasActionFailures && <div className="apo-action-unavailable" role="status"><p>{[failures.pendingPayments && "Payment status", failures.appointments && "Appointment status", failures.products && "Stock status"].filter(Boolean).join(" · ")} unavailable. Some tasks may not be shown.</p><button type="button" className="apo-dashboard-retry" onClick={retryDashboard}>Retry</button></div>}
             </>}

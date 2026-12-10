@@ -13,3 +13,11 @@ entrypoint = "./functions/paymongo-webhook/index.js"
 [functions.expire-paymongo-checkouts]
 verify_jwt = false
 entrypoint = "./functions/expire-paymongo-checkouts/index.js"
+
+[functions.create-paypal-checkout]
+verify_jwt = true
+entrypoint = "./functions/create-paypal-checkout/index.js"
+
+[functions.paypal-webhook]
+verify_jwt = false
+entrypoint = "./functions/paypal-webhook/index.js"

@@ -3,6 +3,7 @@ import { Navigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { supabase } from "../lib/supabaseClient";
 import LandingPage from "../pages/LandingPage";
+import PageLoading from "./PageLoading";
 
 export default function HomeRoute({ children, loadingFallback, errorFallback }) {
   const { user, loading } = useAuth();
@@ -24,12 +25,7 @@ export default function HomeRoute({ children, loadingFallback, errorFallback }) 
   }, [userId, loading, retry]);
 
   if (loading || (userId && result?.userId !== userId)) {
-    return loadingFallback || (
-      <div className="grid min-h-screen place-items-center bg-[var(--acebedo-background)]" role="status">
-        <span className="h-8 w-8 rounded-full border-4 border-[#B8242F] border-t-transparent motion-safe:animate-spin" aria-hidden="true" />
-        <span className="sr-only">Loading the home page</span>
-      </div>
-    );
+    return loadingFallback || <PageLoading />;
   }
   if (!userId) return <LandingPage />;
   if (result.error) {

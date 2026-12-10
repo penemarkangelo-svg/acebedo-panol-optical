@@ -1,33 +1,22 @@
 import { useEffect, useRef } from "react";
 import "./ScreeningIntro.css";
 
-import {
-  SunIcon,
-  LaptopIcon,
-  CardIcon,
-  CameraIcon,
-} from "@solar-icons/react/linear";
-
 const NEEDS = [
   {
     title: "Room and lighting",
     text: "Choose a well-lit space and avoid glare on your screen.",
-    icon: SunIcon,
   },
   {
     title: "Device and screen",
     text: "Use a desktop or laptop. Keep browser zoom at 100% and don’t change it during the test.",
-    icon: LaptopIcon,
   },
   {
     title: "Calibration",
     text: "Have a standard bank card ready to align with the on-screen guide.",
-    icon: CardIcon,
   },
   {
     title: "Webcam",
     text: "Your webcam checks your position. Video stays on this device and is not stored.",
-    icon: CameraIcon,
   },
 ];
 
@@ -88,33 +77,12 @@ export default function ScreeningIntro({ onStart, onClose, startDisabled }) {
           </h2>
 
           <div className="acebedo-intro-grid">
-            {NEEDS.map((item) => {
-              const Icon = item.icon;
-
-              return (
-                <div
-                  key={item.title}
-                  className="acebedo-intro-tile"
-                >
-                  <div className="acebedo-intro-item-header">
-                    <Icon
-                      size={22}
-                      color="var(--acebedo-red)"
-                      strokeWidth={1.5}
-                      aria-hidden="true"
-                    />
-
-                    <h3 className="acebedo-intro-item-title">
-                      {item.title}
-                    </h3>
-                  </div>
-
-                  <p className="acebedo-intro-copy">
-                    {item.text}
-                  </p>
-                </div>
-              );
-            })}
+            {NEEDS.map(({ title, text }) => (
+              <div key={title} className="acebedo-intro-tile">
+                <h3 className="acebedo-intro-item-title">{title}</h3>
+                <p className="acebedo-intro-copy">{text}</p>
+              </div>
+            ))}
           </div>
         </section>
 

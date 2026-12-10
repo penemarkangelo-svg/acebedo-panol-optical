@@ -9,7 +9,10 @@ export function overlayUrl(path) {
 
 // Normalize transparent PNGs to the visible frame bounds for consistent fitting.
 export async function normalizeOverlay(file) {
-  if (file.type !== "image/png" || file.size > 5 * 1024 * 1024) throw new Error("Choose a transparent PNG under 5 MB.");
+  if (file.type !== "image/png") throw new Error("Choose a PNG file with a transparent background.");
+  if (file.size > 10 * 1024 * 1024) {
+    throw new Error(`This PNG is ${(file.size / (1024 * 1024)).toFixed(2)} MB. Reduce it to 10 MB or less before uploading.`);
+  }
   const bitmap = await createImageBitmap(file);
   try {
     if (bitmap.width > 4096 || bitmap.height > 4096) throw new Error("Image dimensions must be at most 4096 pixels.");

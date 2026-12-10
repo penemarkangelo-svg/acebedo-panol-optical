@@ -2,7 +2,8 @@ import StatusIcon from "../../components/StatusIcon";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { BoxIcon, MagnifierIcon } from "@solar-icons/react/linear";
 import { supabase } from "../../lib/supabaseClient";
-import { getProductCategory, PRODUCT_TYPES, usesVariantStock } from "../../utils/productTypes";
+import { getProductCategory, PRODUCT_TYPES } from "../../utils/productTypes";
+import { getInventoryRows } from "../../utils/productInventory";
 import "../../styles/AdminDashboard.css";
 import "../../styles/AdminInventoryManagement.css";
 
@@ -17,52 +18,6 @@ function primaryImage(product) {
   return product.product_images?.find((image) => image.is_primary)?.image_url
     || [...(product.product_images || [])].sort((a, b) => (a.sort_order || 0) - (b.sort_order || 0))[0]?.image_url
     || "";
-}
-
-function getInventoryRows(products) {
-  return products.flatMap((product) => {
-    const colors = product.product_colors || [];
-    if (usesVariantStock(product.type) && colors.length) {
-      return colors.map((color) => {
-        const onHand = Number(color.stock || 0);
-        const reserved = Number(color.reserved_stock || 0);
-        const available = Math.max(0, onHand - reserved);
-        const ownThreshold = color.low_stock_threshold;
-        const threshold = ownThreshold ?? product.low_stock_threshold;
-        return {
-          id: `color-${color.id}`,
-          product,
-          color,
-          onHand,
-          reserved,
-          available,
-          threshold,
-          thresholdSource: ownThreshold !== null && ownThreshold !== undefined
-            ? "Variant set"
-            : product.low_stock_threshold !== null && product.low_stock_threshold !== undefined
-              ? "Inherited from product"
-              : "Not set",
-          status: available <= 0 ? "out" : threshold !== null && threshold !== undefined && available <= Number(threshold) ? "low" : "available",
-        };
-      });
-    }
-
-    const onHand = Number(product.stock || 0);
-    const reserved = Number(product.reserved_stock || 0);
-    const available = Math.max(0, onHand - reserved);
-    const threshold = product.low_stock_threshold;
-    return [{
-      id: `product-${product.id}`,
-      product,
-      color: null,
-      onHand,
-      reserved,
-      available,
-      threshold,
-      thresholdSource: threshold === null || threshold === undefined ? "Not set" : "Product threshold",
-      status: available <= 0 ? "out" : threshold !== null && threshold !== undefined && available <= Number(threshold) ? "low" : "available",
-    }];
-  });
 }
 
 export default function AdminInventoryManagement() {

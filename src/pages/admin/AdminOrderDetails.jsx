@@ -16,6 +16,7 @@ import {
   X,
 } from "lucide-react";
 import { supabase } from "../../lib/supabaseClient";
+import { readOrderPayments } from "../../lib/paymentCheckout";
 import { getAppointmentReference } from "../../appointments/appointmentUtils";
 import { formatPaymentDate, getPaymentMethod, getPaymentStatus, paymentStatuses } from "./paymentDetails";
 import { getPrescriptionReviewBlock, isPaymentVerified } from "./orderPrescriptionReview";
@@ -74,7 +75,7 @@ export default function AdminOrderDetailPanel({ order, isOpen, onClose, onStatus
   useEffect(() => {
     if (!isOpen || !order?.id) return;
     let active = true;
-    supabase.rpc("get_order_payment_records", { p_order_id: order.id })
+    readOrderPayments({ p_order_id: order.id })
       .then(({ data, error }) => {
         if (active) setPaymentRecords({ orderId: order.id, data, error });
       });
@@ -364,7 +365,7 @@ export default function AdminOrderDetailPanel({ order, isOpen, onClose, onStatus
             <div className="apo-order-section-heading"><h3>Payment</h3><CreditCard size={17} aria-hidden="true" /></div>
             <div className="apo-order-payment-card">
               <div className="apo-order-payment-total"><span>Order total</span><strong>{formatPrice(total)}</strong></div>
-              <div className="apo-order-payment-state"><span>QR Ph payment</span><span className={`apo-order-status-tag is-payment-summary${paymentVerified ? " status-paid" : ""}`}><StatusIcon status={paymentVerified ? "paid" : "unknown"} />{paymentVerified ? "Payment received" : "No payment confirmed"}</span></div>
+              <div className="apo-order-payment-state"><span>Payment</span><span className={`apo-order-status-tag is-payment-summary${paymentVerified ? " status-paid" : ""}`}><StatusIcon status={paymentVerified ? "paid" : "unknown"} />{paymentVerified ? "Payment received" : "No payment confirmed"}</span></div>
               {!paymentResult && <p role="status">Loading payment records…</p>}
               {paymentResult?.error && <p role="status">Payment record details are unavailable.</p>}
               {paymentResult?.data?.length === 0 && <p>No linked payment record.</p>}
@@ -373,8 +374,10 @@ export default function AdminOrderDetailPanel({ order, isOpen, onClose, onStatus
                 const hasPayBy = order.order_status === "pending" && status === "pending"
                   && payment.reservation_status === "reserved"
                   && new Date(payment.reservation_expires_at).getTime() > Date.now();
-                const reference = payment.paymongo_payment_id || payment.paymongo_checkout_session_id;
-                const referenceLabel = payment.paymongo_payment_id ? "PayMongo payment reference" : "Checkout Session ID";
+                const reference = payment.paypal_capture_id || payment.paypal_order_id || payment.paymongo_payment_id || payment.paymongo_checkout_session_id;
+                const referenceLabel = payment.provider === "paypal"
+                  ? payment.paypal_capture_id ? "PayPal Capture ID" : "PayPal Order ID"
+                  : payment.paymongo_payment_id ? "PayMongo payment reference" : "Checkout Session ID";
                 return (
                   <dl className="apo-order-info-grid" key={payment.id}>
                     <div><dt>Payment record</dt><dd>PAY-{payment.id} · {getPaymentMethod(payment.payment_method)} · {paymentStatuses[status] ?? "Unknown status"}</dd></div>

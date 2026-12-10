@@ -1,11 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { FileText, Upload, X } from "lucide-react";
-import qrPhLogo from "../assets/qr-ph-logo.svg";
-import gcashLogo from "../assets/gcash-logo.svg";
 import { useAuth } from "../context/AuthContext";
 import { useCart } from "../context/CartContext";
 import { supabase } from "../lib/supabaseClient";
+import { isPaymentCheckoutUrl } from "../lib/paymentCheckout";
 import toast from "react-hot-toast";
 import Header from "../components/Header";
 import Footer from "../components/Footer";
@@ -80,7 +79,7 @@ export default function CheckoutPage() {
 
   const [confirmCorrect, setConfirmCorrect] = useState(Boolean(savedPayment));
   const [saving, setSaving] = useState(false);
-  const [selectedPaymentMethod, setSelectedPaymentMethod] = useState(savedPayment ? "qrph" : "");
+  const [selectedPaymentMethod, setSelectedPaymentMethod] = useState("paypal");
   const [touched, setTouched] = useState({});
   const [prescription, setPrescription] = useState(null);
   const [prescriptionError, setPrescriptionError] = useState("");
@@ -102,7 +101,7 @@ export default function CheckoutPage() {
     setProvince(savedPayment.province || "");
     setZip(savedPayment.zip || "");
     setConfirmCorrect(true);
-    setSelectedPaymentMethod("qrph");
+    setSelectedPaymentMethod("paypal");
   }, [savedPayment]);
 
   useEffect(() => {
@@ -121,7 +120,7 @@ export default function CheckoutPage() {
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contactEmail.trim())) return false;
     if (!phone.trim()) return false;
     if (!confirmCorrect) return false;
-    if (selectedPaymentMethod !== "qrph") return false;
+    if (selectedPaymentMethod !== "paypal") return false;
 
     if (!isPickup) {
       if (!address.trim()) return false;
@@ -190,7 +189,7 @@ export default function CheckoutPage() {
     }
     if (!isFormValid()) {
       toast.error(
-        "Please fill in all required fields, choose QR Ph, and confirm the details.",
+        "Please fill in all required fields, choose PayPal, and confirm the details.",
       );
 
       setTouched({
@@ -257,7 +256,7 @@ export default function CheckoutPage() {
         }
       }
 
-      const { data, error } = await supabase.functions.invoke("create-paymongo-checkout", {
+      const { data, error } = await supabase.functions.invoke("create-paypal-checkout", {
         body: {
           cartId,
           idempotencyKey,
@@ -299,8 +298,8 @@ export default function CheckoutPage() {
         navigate(`/order-status/${data.orderId}`);
         return;
       }
-      if (!data?.checkoutUrl?.startsWith("https://checkout.paymongo.com/")) {
-        throw new Error(data?.error || "PayMongo did not return a valid QR Ph payment link.");
+      if (!isPaymentCheckoutUrl(data?.checkoutUrl) || data?.provider !== "paypal") {
+        throw new Error(data?.error || "PayPal did not return a valid payment link.");
       }
 
       sessionStorage.setItem(PAYMENT_RETURN_KEY, JSON.stringify({
@@ -315,7 +314,7 @@ export default function CheckoutPage() {
       window.location.assign(data.checkoutUrl);
     } catch (err) {
       console.error(err);
-      toast.error(err?.message || "Could not start QR Ph checkout. Please try again.");
+      toast.error(err?.message || "Could not start PayPal checkout. Please try again.");
     } finally {
       setSaving(false);
     }
@@ -745,33 +744,20 @@ export default function CheckoutPage() {
                 <div className="checkout-payment-options">
                   <button
                     type="button"
-                    aria-pressed={selectedPaymentMethod === "qrph"}
-                    onClick={() => setSelectedPaymentMethod("qrph")}
+                    aria-pressed={selectedPaymentMethod === "paypal"}
+                    onClick={() => setSelectedPaymentMethod("paypal")}
                     disabled={saving}
-                    className={`checkout-payment-option${selectedPaymentMethod === "qrph" ? " is-selected" : ""}`}
+                    className={`checkout-payment-option${selectedPaymentMethod === "paypal" ? " is-selected" : ""}`}
                   >
                     <div className="checkout-payment-main">
-                      <span className="checkout-payment-logo checkout-payment-logo--qrph">
-                        <img src={qrPhLogo} alt="QR Ph" />
+                      <span className="checkout-payment-logo checkout-payment-logo--paypal">
+                        PayPal
                       </span>
                     </div>
                     <span className="checkout-radio" aria-hidden="true"><span /></span>
                   </button>
-                  <button
-                    type="button"
-                    className="checkout-payment-option checkout-payment-option--disabled"
-                    disabled
-                    aria-label="GCash is currently unavailable"
-                  >
-                    <div className="checkout-payment-main">
-                      <span className="checkout-payment-logo">
-                        <img src={gcashLogo} alt="" aria-hidden="true" />
-                      </span>
-                    </div>
-                    <span className="checkout-payment-unavailable">Unavailable</span>
-                  </button>
                 </div>
-                <p className="checkout-payment-note">Pay with QR Ph using a supported bank or e-wallet app. GCash is currently unavailable.</p>
+                <p className="checkout-payment-note" id="paypal-checkout-note">Continue to PayPal to securely approve your payment. Your order is confirmed after payment verification.</p>
               </section>
 
             </section>
@@ -1055,17 +1041,18 @@ export default function CheckoutPage() {
                 disabled={
                   saving || (!savedPayment && (isSyncing || !isFormValid()))
                 }
+                aria-describedby={!savedPayment ? "paypal-checkout-note" : undefined}
                 className="checkout-place-order"
               >
                 {saving
-                  ? "Opening QR Ph checkout..."
-                  : savedPayment ? "View payment status" : "Continue to QR Ph"}
+                  ? "Opening checkout..."
+                  : savedPayment ? "View payment status" : "Continue to PayPal"}
               </button>
 
-              {savedPayment && <p className="checkout-order-hint">Your order is saved. You can resume QR Ph from the order page while the payment window is open.</p>}
+              {savedPayment && <p className="checkout-order-hint">Your order is saved. View its payment status on the order page.</p>}
               {!savedPayment && !isFormValid() && !saving && (
                 <p className="checkout-order-hint">
-                  Complete the required contact and fulfillment details, select QR Ph, then confirm above to continue.
+                  Complete the required contact and fulfillment details, then confirm above.
                 </p>
               )}
 

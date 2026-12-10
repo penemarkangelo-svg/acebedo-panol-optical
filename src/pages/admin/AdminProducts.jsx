@@ -154,7 +154,6 @@ export default function AdminProducts() {
       <header className="apo-dashboard-header apo-products-header">
         <div className="apo-dashboard-title-row">
           <div>
-            <p className="apo-dashboard-eyebrow">Commerce</p>
             <h1>Product Management</h1>
             <p className="apo-products-subtitle">Manage product details, images, variants, and availability.</p>
           </div>

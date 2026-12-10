@@ -67,6 +67,24 @@
 .apo-staff-audit-empty strong { color: #1A1816; font-size: 12px; }
 .apo-staff-audit-empty span { color: #5C574F; font-size: 11px; }
 .apo-staff-footer { padding: 0 1px 4px; color: #5C574F; font-size: 11px; }
+.apo-team-presence-refresh { display: grid; width: 36px; height: 36px; place-items: center; border: 1px solid #d6d1c6; border-radius: 4px; background: #fff; color: #5C574F; cursor: pointer; }
+.apo-team-presence-count { display: flex; align-items: baseline; gap: 5px; margin: 12px 0; color: #1A1816; font-size: 13px; }
+.apo-team-presence-count small { margin-left: auto; color: #5C574F; font-size: 11px; }
+.apo-team-presence-list { max-height: 300px; overflow-y: auto; list-style: none; margin: 0; padding: 0; }
+.apo-team-presence-list li { display: flex; justify-content: space-between; gap: 14px; padding: 10px 0; border-bottom: 1px solid #e7e4dd; }
+.apo-team-presence-list li > div { min-width: 0; }
+.apo-team-presence-list strong { display: block; color: #1A1816; font-size: 12px; overflow-wrap: anywhere; }
+.apo-team-presence-list small { display: block; margin-top: 3px; color: #5C574F; font-size: 11px; overflow-wrap: anywhere; }
+.apo-team-presence-state { text-align: right; }
+.apo-team-presence-status { display: inline-flex; align-items: center; gap: 5px; color: #5C574F; font-size: 12px; }
+.apo-team-presence-status.is-online { color: var(--acebedo-status-positive, #246f52); }
+.apo-team-presence-message { display: flex; align-items: center; gap: 8px; padding: 20px 0; color: #5C574F; font-size: 12px; }
+@media (max-width: 480px) {
+  .apo-team-presence-count { flex-wrap: wrap; }
+  .apo-team-presence-count small { width: 100%; margin-left: 0; }
+  .apo-team-presence-list li { flex-direction: column; gap: 5px; }
+  .apo-team-presence-state { text-align: left; }
+}
 .apo-staff-modal-backdrop { position: fixed; z-index: 1000; inset: 0; display: grid; overflow-y: auto; place-items: center; padding: 24px; background: rgb(32 30 26 / 45%); }
 .apo-staff-invite-modal { width: min(100%, 560px); padding: 23px 25px 21px; border: 1px solid #d6d1c6; border-radius: 6px; background: #fbfaf8; box-shadow: 0 18px 55px rgb(27 24 19 / 22%); }
 .apo-staff-modal-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 15px; padding-bottom: 14px; border-bottom: 1px solid var(--apo-admin-line); }

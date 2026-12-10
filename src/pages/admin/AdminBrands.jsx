@@ -124,7 +124,7 @@ export default function AdminBrands() {
     <div className="apo-dashboard apo-brands-page">
       <header className="apo-dashboard-header">
         <div className="apo-dashboard-title-row">
-          <div><p className="apo-dashboard-eyebrow">Commerce</p><h1>Brands</h1><p className="apo-brands-subtitle">Manage the brands used in your product catalog.</p></div>
+          <div><h1>Brands</h1><p className="apo-brands-subtitle">Manage the brands used in your product catalog.</p></div>
           <button type="button" className="apo-dashboard-primary-action" onClick={() => { setAdding(true); setEditingId(null); }} disabled={loading || adding}><Plus size={16} aria-hidden="true" />Add brand</button>
         </div>
       </header>

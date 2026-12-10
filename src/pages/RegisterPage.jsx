@@ -26,7 +26,8 @@ const validateEmailFormat = (email) => {
 };
 
 export default function RegisterPage() {
-  const [fullName, setFullName] = useState("");
+  const [firstName, setFirstName] = useState("");
+  const [lastName, setLastName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -39,9 +40,7 @@ export default function RegisterPage() {
 
   const passwordValidations = validatePassword(password);
   const isPasswordValid = Object.values(passwordValidations).every(Boolean);
-  const isEmailValid = validateEmailFormat(email) === "";
   const doPasswordsMatch = password === confirmPassword;
-  const isFormValid = fullName.trim() && isEmailValid && isPasswordValid && doPasswordsMatch;
 
   const handleBlur = (field) => {
     setTouched((prev) => ({ ...prev, [field]: true }));
@@ -54,9 +53,11 @@ export default function RegisterPage() {
     e.preventDefault();
 
     // Validate all fields before submitting (show toast for each missing/invalid field)
-    if (!fullName.trim()) {
-      toast.error("Full name is required.");
-      setTouched((prev) => ({ ...prev, fullName: true }));
+    const first = firstName.trim();
+    const last = lastName.trim();
+    if (!first || !last) {
+      toast.error("Enter your first and last name.");
+      setTouched((prev) => ({ ...prev, firstName: true, lastName: true }));
       return;
     }
     const emailValidationResult = validateEmailFormat(email);
@@ -78,9 +79,15 @@ export default function RegisterPage() {
     }
 
     const { error } = await supabase.auth.signUp({
-      email,
+      email: email.trim(),
       password,
-      options: { data: { full_name: fullName } },
+      options: {
+        data: {
+          first_name: first,
+          last_name: last,
+          full_name: `${first} ${last}`,
+        },
+      },
     });
     if (error) {
       toast.error(error.message);
@@ -107,21 +114,41 @@ export default function RegisterPage() {
             </div>
 
             <form onSubmit={handleSubmit} noValidate className="space-y-5">
-              {/* Full Name */}
-              <div>
-                <label className="block text-sm font-medium text-[#1A1816] mb-1">Full Name</label>
-                <input
-                  type="text"
-                  value={fullName}
-                  onChange={(e) => setFullName(e.target.value)}
-                  onBlur={() => handleBlur("fullName")}
-                  className="w-full px-4 py-2 border border-[#D2C9BA] rounded-lg bg-white focus:ring-2 focus:ring-[#B8242F] outline-none transition"
-                  placeholder="Juan dela Cruz"
-                  required
-                />
-                {touched.fullName && !fullName.trim() && (
-                  <p className="text-[#B3131B] text-sm mt-1">Full name is required.</p>
-                )}
+              <div className="grid gap-5 sm:grid-cols-2">
+                <div>
+                  <label htmlFor="register-first-name" className="block text-sm font-medium text-[#1A1816] mb-1">First name</label>
+                  <input
+                    id="register-first-name"
+                    type="text"
+                    autoComplete="given-name"
+                    value={firstName}
+                    onChange={(e) => setFirstName(e.target.value)}
+                    onBlur={() => handleBlur("firstName")}
+                    className="w-full px-4 py-2 border border-[#D2C9BA] rounded-lg bg-white focus:ring-2 focus:ring-[#B8242F] outline-none transition"
+                    placeholder="Juan"
+                    required
+                  />
+                  {touched.firstName && !firstName.trim() && (
+                    <p className="text-[#B3131B] text-sm mt-1">First name is required.</p>
+                  )}
+                </div>
+                <div>
+                  <label htmlFor="register-last-name" className="block text-sm font-medium text-[#1A1816] mb-1">Last name</label>
+                  <input
+                    id="register-last-name"
+                    type="text"
+                    autoComplete="family-name"
+                    value={lastName}
+                    onChange={(e) => setLastName(e.target.value)}
+                    onBlur={() => handleBlur("lastName")}
+                    className="w-full px-4 py-2 border border-[#D2C9BA] rounded-lg bg-white focus:ring-2 focus:ring-[#B8242F] outline-none transition"
+                    placeholder="dela Cruz"
+                    required
+                  />
+                  {touched.lastName && !lastName.trim() && (
+                    <p className="text-[#B3131B] text-sm mt-1">Last name is required.</p>
+                  )}
+                </div>
               </div>
 
               {/* Email with inline validation */}

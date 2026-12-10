@@ -170,7 +170,9 @@
 .apo-dashboard-topbar { display: flex; min-height: 62px; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px 12px; border-bottom: 1px solid var(--apo-admin-line); }
 .apo-workspace-topbar { flex-wrap: nowrap; }
 .apo-workspace-greeting { min-width: 0; margin: 0 auto 0 0; color: var(--apo-admin-ink); font-family: var(--font-brand, Georgia, serif); font-size: clamp(16px, 2vw, 22px); line-height: 1.25; overflow-wrap: anywhere; }
-.apo-workspace-topbar-actions { display: flex; min-width: 0; align-items: center; gap: 8px; }
+.apo-workspace-topbar-actions { position: relative; display: flex; min-width: 0; align-items: center; gap: 8px; }
+.apo-workspace-topbar-actions > .system-header__menu { position: static; margin-inline: clamp(4px, 1vw, 8px); }
+.apo-workspace-topbar-actions .apo-workspace-notification-panel { z-index: 25; top: calc(100% + 6px); right: 0; width: min(360px, calc(100vw - 32px)); }
 .apo-workspace-clock { flex: 0 0 auto; color: var(--apo-admin-muted); font-size: 11px; line-height: 1.2; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .apo-workspace-account { position: relative; min-width: 0; }
 .apo-workspace-account-trigger { display: inline-flex; max-width: 100%; min-height: 44px; align-items: center; gap: 8px; padding: 4px 10px 4px 5px; border: 1px solid var(--apo-admin-line); border-radius: 24px; background: var(--apo-admin-card); color: var(--apo-admin-muted); cursor: pointer; }
@@ -229,16 +231,34 @@
 .apo-sales-refresh { display: grid; width: 44px; height: 44px; flex: 0 0 auto; place-items: center; padding: 0; border: 0; border-radius: 4px; background: transparent; color: var(--apo-admin-muted); cursor: pointer; }
 .apo-sales-refresh:hover:not(:disabled) { background: #f7f5f1; color: var(--apo-admin-ink); }
 .apo-sales-refresh:disabled { opacity: 0.5; cursor: wait; }
+.apo-sales-heading-actions { display: flex; flex: 0 0 auto; align-items: center; gap: 4px; }
+.apo-sales-filter-anchor { position: relative; }
+.apo-sales-filter-toggle { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 40px; padding: 8px 10px; border: 1px solid var(--apo-admin-line); border-radius: 4px; background: var(--apo-admin-card); color: var(--apo-admin-ink); font: inherit; font-size: 12px; cursor: pointer; }
+.apo-sales-filter-toggle[aria-expanded="true"] { border-color: var(--apo-admin-brand); }
+.apo-sales-filter-popover { position: absolute; z-index: 20; inset-inline-end: 0; top: calc(100% + 8px); width: min(320px, calc(100vw - 96px)); box-sizing: border-box; padding: 14px; border: 1px solid var(--apo-admin-line); border-radius: 6px; background: var(--apo-admin-card); box-shadow: 0 8px 24px rgb(35 31 24 / 14%); }
+.apo-sales-filter-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.apo-sales-filter-heading h3 { margin: 0; color: var(--apo-admin-ink); font-size: 13px; }
+.apo-sales-filter-heading button { display: grid; width: 32px; height: 32px; place-items: center; padding: 0; border: 0; border-radius: 4px; background: transparent; color: var(--apo-admin-muted); cursor: pointer; }
+.apo-sales-filters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: end; gap: 10px; padding-top: 8px; }
+.apo-sales-filters label { display: grid; min-width: 0; gap: 4px; color: var(--apo-admin-muted); font-size: 11px; }
+.apo-sales-filters label:first-child, .apo-sales-filters > button { grid-column: 1 / -1; }
+.apo-sales-filters :is(select, input) { width: 100%; min-width: 0; min-height: 40px; box-sizing: border-box; padding: 8px 10px; border: 1px solid var(--apo-admin-line); border-radius: 4px; background: var(--apo-admin-card); color: var(--apo-admin-ink); font: inherit; font-size: 12px; }
+.apo-sales-filters button { min-height: 40px; padding: 8px 12px; border: 1px solid var(--apo-admin-line); border-radius: 4px; background: var(--apo-admin-card); color: var(--apo-admin-brand); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
+.apo-sales-filters :is(input, select):focus-visible { outline: 2px solid var(--apo-admin-brand); outline-offset: 2px; }
+.apo-sales-range-error { margin: 8px 0 0; color: var(--acebedo-status-action); font-size: 12px; }
 .apo-sales-summary { display: flex; align-items: baseline; gap: 11px; padding: 10px 0 1px; }
 .apo-sales-summary strong { font-family: var(--font-brand, Georgia, serif); font-size: 24px; font-weight: 600; letter-spacing: -0.03em; }
 .apo-sales-summary span { display: inline-flex; align-items: center; gap: 4px; color: #5C574F; font-size: 11px; }
-.apo-sales-chart { display: grid; height: 143px; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 12px; padding: 12px 6px 0; border-bottom: 1px solid var(--apo-admin-line); background: repeating-linear-gradient(to bottom, transparent 0, transparent 35px, #eeece6 36px); }
-.apo-chart-day { display: grid; min-width: 0; grid-template-rows: 17px 1fr 18px; justify-items: center; }
+.apo-sales-chart-wrap { position: relative; overflow-x: auto; overflow-y: hidden; overscroll-behavior-inline: contain; }
+.apo-sales-chart { position: relative; display: grid; box-sizing: border-box; height: 143px; grid-template-columns: repeat(var(--apo-sales-columns, 7), minmax(0, 1fr)); grid-template-rows: minmax(0, 1fr); gap: 12px; padding: 12px 6px 0; border-bottom: 1px solid var(--apo-admin-line); background: repeating-linear-gradient(to bottom, transparent 0, transparent 35px, #eeece6 36px); }
+.apo-chart-day { display: grid; min-width: 0; min-height: 0; grid-template-rows: 17px minmax(0, 1fr) 22px; justify-items: center; }
 .apo-chart-value { overflow: hidden; max-width: 100%; color: #5C574F; font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
-.apo-chart-track { display: flex; width: 100%; height: 100%; align-items: end; justify-content: center; }
-.apo-chart-bar { width: min(34px, 60%); min-height: 2px; background: #c7c2b5; transition: height 180ms ease; }
+.apo-chart-track { display: flex; box-sizing: border-box; width: 100%; height: 100%; min-height: 0; align-items: end; justify-content: center; }
+.apo-chart-bar { width: min(34px, 60%); background: #c7c2b5; transition: height 180ms ease; }
 .apo-chart-bar.is-today { background: var(--apo-admin-brand); }
-.apo-chart-label { padding-top: 4px; color: var(--apo-admin-muted); font-size: 11px; }
+.apo-sales-chart.is-empty .apo-chart-track { border-bottom: 1px dashed var(--apo-admin-line); }
+.apo-sales-chart-message { position: absolute; inset: 12px 6px 27px; display: grid; place-items: center; margin: 0; padding: 8px; color: var(--apo-admin-muted); font-size: 12px; text-align: center; pointer-events: none; }
+.apo-chart-label { padding-top: 4px; color: var(--apo-admin-muted); font-size: 11px; line-height: 18px; white-space: nowrap; }
 .apo-chart-unavailable { align-self: center; grid-column: 1 / -1; margin: 0; color: var(--apo-admin-muted); font-size: 12px; text-align: center; }
 .apo-chart-unavailable p { margin: 0 0 8px; }
 .apo-dashboard-retry { min-height: 44px; padding: 8px 14px; border: 1px solid var(--apo-admin-line); border-radius: 4px; background: var(--apo-admin-card); color: var(--apo-admin-brand); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }

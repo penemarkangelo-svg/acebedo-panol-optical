@@ -546,12 +546,13 @@
   font-size: var(--acebedo-font-md);
   line-height: 1.5;
   font-weight: 500;
-  color: #5C574F;
+  color: #B8242F;
   text-decoration: none;
 }
 
 .cart-continue-shopping:hover {
   color: #B8242F;
+  text-decoration: underline;
 }
 
 /* =========================================================
