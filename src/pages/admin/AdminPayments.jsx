@@ -1,6 +1,6 @@
 import StatusIcon from "../../components/StatusIcon";
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import { useEffect, useMemo, useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
 import {
   AlertCircle,
   ArrowRight,
@@ -13,7 +13,9 @@ import {
   X,
 } from "lucide-react";
 import { supabase } from "../../lib/supabaseClient";
-import { formatPaymentDate as formatDate, getPaymentMethod, getPaymentStatus, paymentStatuses } from "./paymentDetails";
+import { readOrderPayments } from "../../lib/paymentCheckout";
+import { getAppointmentReference } from "../../appointments/appointmentUtils";
+import { formatPaymentAmount as formatMoney, formatPaymentDate as formatDate, getPaymentMethod, getPaymentStatus, paymentStatuses } from "./paymentDetails";
 import "../../styles/AdminPayments.css";
 
 const PAYMENT_STATUSES = [
@@ -30,8 +32,8 @@ function orderReference(id) {
   return `#APO-${id}`;
 }
 
-function formatMoney(value) {
-  return `₱${Number(value || 0).toLocaleString("en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+function consultationReference(payment) {
+  return getAppointmentReference({ id: payment.appointment_id, appointment_date: payment.appointment_date });
 }
 
 function getStatusDisplay(payment) {
@@ -67,9 +69,10 @@ function PaymentDetails({ payment, onClose }) {
             <dl className="apo-payment-detail-grid">
               <div><dt>{payment.status === "paid" ? "Amount paid" : "Payment amount"}</dt><dd className="apo-payment-amount">{formatMoney(payment.amount)}</dd></div>
               <div><dt>Method</dt><dd>{getPaymentMethod(payment.payment_method)}</dd></div>
-              <div><dt>Provider</dt><dd>{payment.provider === "paymongo" ? "PayMongo" : payment.provider || "—"}</dd></div>
+              <div><dt>Provider</dt><dd>{{ paymongo: "PayMongo", paypal: "PayPal" }[payment.provider] || payment.provider || "-"}</dd></div>
               <div><dt>Currency</dt><dd>{payment.currency || "PHP"}</dd></div>
-              <div className="apo-payment-reference-field"><dt>Provider payment reference</dt><dd>{payment.paymongo_payment_id || "Not assigned"}</dd></div>
+              <div className="apo-payment-reference-field"><dt>Provider payment reference</dt><dd>{payment.paypal_capture_id || payment.paymongo_payment_id || "Not assigned"}</dd></div>
+              {payment.paypal_order_id && <div className="apo-payment-reference-field"><dt>PayPal Order ID</dt><dd>{payment.paypal_order_id}</dd></div>}
               {payment.paymongo_checkout_session_id && <div className="apo-payment-reference-field"><dt>Checkout Session ID</dt><dd>{payment.paymongo_checkout_session_id}</dd></div>}
               {payment.reservation_expires_at && <div><dt>Payment deadline (PH time)</dt><dd>{formatDate(payment.reservation_expires_at)}</dd></div>}
               <div><dt>Last updated</dt><dd>{formatDate(payment.updated_at)}</dd></div>
@@ -98,6 +101,38 @@ function PaymentDetails({ payment, onClose }) {
 }
 
 export default function AdminPayments() {
+  const [searchParams] = useSearchParams();
+  const isConsultation = searchParams.get("type") === "consultation";
+  return <PaymentDirectory key={isConsultation ? "consultation" : "orders"} isConsultation={isConsultation} />;
+}
+
+async function fetchPayments(isConsultation) {
+  const { data, error } = await (isConsultation
+    ? supabase.rpc("get_consultation_payment_records") : readOrderPayments());
+  if (error) {
+    console.error("Could not load the payment ledger:", error);
+    return { payments: [], error, ordersUnavailable: false };
+  }
+  const payments = data || [];
+  if (isConsultation || payments.length === 0) {
+    return { payments, error: null, ordersUnavailable: false };
+  }
+
+  const orderIds = [...new Set(payments.map((payment) => payment.order_id))];
+  const { data: orders, error: orderError } = await supabase
+    .from("orders")
+    .select("id, customer_name, email, fulfillment_method, order_status, created_at")
+    .in("id", orderIds);
+  if (orderError) console.error("Could not load related payment orders:", orderError);
+  const orderById = new Map((orders || []).map((order) => [order.id, order]));
+  return {
+    payments: payments.map((payment) => ({ ...payment, order: orderById.get(payment.order_id) || null })),
+    error: null,
+    ordersUnavailable: Boolean(orderError),
+  };
+}
+
+function PaymentDirectory({ isConsultation }) {
   const [payments, setPayments] = useState([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(null);
@@ -107,58 +142,47 @@ export default function AdminPayments() {
   const [currentPage, setCurrentPage] = useState(1);
   const [pageJump, setPageJump] = useState("");
   const [selectedPayment, setSelectedPayment] = useState(null);
+  const [revision, setRevision] = useState(0);
 
-  const loadPayments = useCallback(async () => {
+  useEffect(() => {
+    let active = true;
+    fetchPayments(isConsultation).then(({ payments, error, ordersUnavailable }) => {
+      if (!active) return;
+      setPayments(payments);
+      setLoadError(error);
+      setOrdersUnavailable(ordersUnavailable);
+      setLoading(false);
+    });
+    return () => { active = false; };
+  }, [isConsultation, revision]);
+
+  function refreshPayments() {
     setLoading(true);
     setLoadError(null);
-    const { data: paymentRows, error } = await supabase.rpc("get_order_payment_records");
-
-    if (error) {
-      console.error("Could not load the payment ledger:", error);
-      setPayments([]);
-      setLoadError(error);
-      setLoading(false);
-      return;
-    }
-
-    const rows = paymentRows || [];
-    const orderIds = [...new Set(rows.map((payment) => payment.order_id))];
-    let orders = [];
-    if (orderIds.length) {
-      const { data, error: orderError } = await supabase
-        .from("orders")
-        .select("id, customer_name, email, fulfillment_method, order_status, created_at")
-        .in("id", orderIds);
-      if (orderError) {
-        console.error("Could not load related payment orders:", orderError);
-        setOrdersUnavailable(true);
-      } else {
-        orders = data || [];
-        setOrdersUnavailable(false);
-      }
-    } else {
-      setOrdersUnavailable(false);
-    }
-    const orderById = new Map(orders.map((order) => [order.id, order]));
-    setPayments(rows.map((payment) => ({ ...payment, order: orderById.get(payment.order_id) || null })));
-    setLoading(false);
-  }, []);
-
-  useEffect(() => { loadPayments(); }, [loadPayments]);
+    setRevision((current) => current + 1);
+  }
 
   const filteredPayments = useMemo(() => payments.filter((payment) => {
     const query = search.trim().toLowerCase();
+    if (isConsultation) {
+      return !query || [
+        consultationReference(payment), payment.customer_name, payment.payment_method,
+        payment.receipt_reference, payment.recorded_by_name,
+      ].some((value) => String(value || "").toLowerCase().includes(query));
+    }
     const matchesSearch = !query || [
       paymentReference(payment.id),
       payment.paymongo_payment_id,
       payment.paymongo_checkout_session_id,
+      payment.paypal_order_id,
+      payment.paypal_capture_id,
       orderReference(payment.order_id),
       payment.order?.customer_name,
       payment.order?.email,
       paymentStatuses[getPaymentStatus(payment)],
     ].some((value) => String(value || "").toLowerCase().includes(query));
     return matchesSearch && (statusFilter === "all" || getPaymentStatus(payment) === statusFilter);
-  }), [payments, search, statusFilter]);
+  }), [isConsultation, payments, search, statusFilter]);
 
   const pageCount = Math.max(1, Math.ceil(filteredPayments.length / PAYMENTS_PER_PAGE));
   const page = Math.min(currentPage, pageCount);
@@ -185,32 +209,52 @@ export default function AdminPayments() {
   return (
     <div className="apo-payments-page">
       <header className="apo-payments-header">
-        <div><p className="apo-payments-eyebrow">Commerce</p><h1>Payment Management</h1><p className="apo-payments-subtitle">Review payment records and their linked orders. Times are shown in Philippine time.</p></div>
-        <button className="apo-payments-refresh" type="button" onClick={loadPayments} disabled={loading} aria-label="Refresh payments">
+        <div><h1>Payment Management</h1><p className="apo-payments-subtitle">Review order payments and in-person consultation payments. Times are shown in Philippine time.</p></div>
+        <button className="apo-payments-refresh" type="button" onClick={refreshPayments} disabled={loading} aria-label="Refresh payments">
           {loading ? <Loader2 size={15} className="is-spinning" /> : <RefreshCw size={15} />} Refresh
         </button>
       </header>
 
+      <nav className="apo-payments-views" aria-label="Payment type">
+        <Link to="/admin/payments" aria-current={isConsultation ? undefined : "page"}>Order payments</Link>
+        <Link to="/admin/payments?type=consultation" aria-current={isConsultation ? "page" : undefined}>Consultation payments</Link>
+      </nav>
+
       <section className="apo-payments-directory">
-        <div className="apo-payments-directory-heading"><div><h2>Payment records</h2><span>{loadError ? "Unavailable" : `${filteredPayments.length} ${filteredPayments.length === 1 ? "record" : "records"}`}</span></div><span>Newest first · QR Ph through PayMongo</span></div>
-        <div className="apo-payments-filters">
+        <div className="apo-payments-directory-heading"><div><h2>{isConsultation ? "Consultation payments" : "Payment records"}</h2><span>{loadError ? "Unavailable" : `${filteredPayments.length} ${filteredPayments.length === 1 ? "record" : "records"}`}</span></div><span>{isConsultation ? "Newest first · Paid at Acebedo" : "Newest first · QR Ph through PayMongo"}</span></div>
+        <div className={`apo-payments-filters${isConsultation ? " is-consultation" : ""}`}>
           <label className="apo-payments-search"><Search size={16} /><input value={search} onChange={(event) => {
             setSearch(event.target.value);
             goToPage(1);
-          }} placeholder="Search payment, order, customer, or reference" aria-label="Search payment records" /></label>
-          <label><span>Status</span><select value={statusFilter} onChange={(event) => {
+          }} placeholder={isConsultation ? "Search appointment, customer, method, or receipt" : "Search payment, order, customer, or reference"} aria-label="Search payment records" /></label>
+          {!isConsultation && <label><span>Status</span><select value={statusFilter} onChange={(event) => {
             setStatusFilter(event.target.value);
             goToPage(1);
-          }}>{PAYMENT_STATUSES.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
+          }}>{PAYMENT_STATUSES.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>}
         </div>
-        <div className="apo-payments-table-wrap apo-admin-fit-table-wrap"><table className="apo-payments-table apo-admin-fit-table"><thead><tr><th>Payment</th><th>Order / customer</th><th>Paid at</th><th>Method</th><th>Amount</th><th>Status</th><th>Action</th></tr></thead>
+        <div className="apo-payments-table-wrap apo-admin-fit-table-wrap"><table className="apo-payments-table apo-admin-fit-table"><thead>
+          {isConsultation
+            ? <tr><th>Appointment / customer</th><th>Recorded at</th><th>Method</th><th>Amount paid</th><th>Receipt</th><th>Recorded by</th><th>Action</th></tr>
+            : <tr><th>Payment</th><th>Order / customer</th><th>Paid at</th><th>Method</th><th>Amount</th><th>Status</th><th>Action</th></tr>}
+        </thead>
           <tbody>{loading ? <tr><td className="apo-payments-table-message" colSpan="7"><Loader2 size={17} className="is-spinning" /> Loading payment records…</td></tr>
             : loadError ? <tr><td className="apo-payments-table-message is-error" colSpan="7"><AlertCircle size={18} /><div><strong>{permissionError ? "Payment records are not available to this admin account yet." : "Payment records could not be loaded."}</strong><small>{permissionError ? "Admin read access to the protected payment ledger needs to be enabled before transactions can appear here." : "Refresh to try again. If the problem continues, check payment data access."}</small></div></td></tr>
               : filteredPayments.length === 0 ? <tr><td className="apo-payments-table-message" colSpan="7"><FileText size={18} />{payments.length ? "No payment records match these filters." : "No payment records are available yet."}</td></tr>
+              : isConsultation ? visiblePayments.map((payment) => (
+                <tr key={payment.appointment_id}>
+                  <td><strong>{consultationReference(payment)}</strong><small>{payment.customer_name || "Customer name unavailable"}</small></td>
+                  <td>{formatDate(payment.recorded_at)}</td>
+                  <td>{payment.payment_method}</td>
+                  <td className="apo-payments-amount">{formatMoney(payment.amount)}</td>
+                  <td>{payment.receipt_reference || "—"}</td>
+                  <td>{payment.recorded_by_name}</td>
+                  <td><Link className="apo-payments-view" to={`/admin/appointments?appointment=${payment.appointment_id}&visitService=consultation`}>View appointment <ArrowRight size={14} /></Link></td>
+                </tr>
+              ))
                 : visiblePayments.map((payment) => {
                   const status = getStatusDisplay(payment);
                   return <tr key={payment.id}>
-                    <td><strong>{paymentReference(payment.id)}</strong><small>{payment.provider === "paymongo" ? "PayMongo" : payment.provider}</small></td>
+                    <td><strong>{paymentReference(payment.id)}</strong><small>{({ paymongo: "PayMongo", paypal: "PayPal" }[payment.provider] || payment.provider)}</small></td>
                     <td><strong>{orderReference(payment.order_id)}</strong><small>{payment.order?.customer_name || "Customer details unavailable"}</small></td>
                     <td>{formatDate(payment.paid_at)}</td>
                     <td>{getPaymentMethod(payment.payment_method)}</td>
@@ -244,7 +288,7 @@ export default function AdminPayments() {
         </footer>
       </section>
 
-      <p className="apo-payments-note"><ShieldCheck size={14} /> Payment confirmation must come from the trusted PayMongo payment workflow. This screen is for reviewing recorded transactions.</p>
+      {!isConsultation && <p className="apo-payments-note"><ShieldCheck size={14} /> Payment confirmation must come from the trusted PayMongo payment workflow. This screen is for reviewing recorded transactions.</p>}
       {selectedPayment && <PaymentDetails payment={selectedPayment} onClose={() => setSelectedPayment(null)} />}
     </div>
   );

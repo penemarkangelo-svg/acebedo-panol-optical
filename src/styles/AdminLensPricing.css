@@ -1,7 +1,6 @@
 .apo-lens-pricing-page { display: flex; min-height: 100%; flex-direction: column; gap: 16px; padding: 20px clamp(10px, 1.2vw, 16px) 26px; color: #1A1816; background: #fbfaf8; }
 .apo-admin-workspace-shell .apo-lens-pricing-page { padding: 14px 0 0; background: transparent; }
 .apo-lens-pricing-header { display: flex; align-items: flex-end; justify-content: space-between; gap: 20px; padding: 3px 0 17px; border-bottom: 1px solid #d8d4ca; }
-.apo-lens-pricing-eyebrow { margin: 0 0 5px; color: #B8242F; font-size: 11px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; }
 .apo-lens-pricing-header h1 { margin: 0; color: #1A1816; font-family: Georgia, "Times New Roman", serif; font-size: clamp(27px, 2.7vw, 34px); font-weight: 600; line-height: 1.12; }
 .apo-lens-pricing-subtitle { margin: 6px 0 0; color: #5C574F; font-size: 13px; line-height: 1.5; }
 .apo-lens-pricing-header-actions { display: flex; align-items: center; justify-content: flex-end; gap: 13px; }

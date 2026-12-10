@@ -1,16 +1,19 @@
 .apo-payments-page { display: flex; min-width: 0; flex-direction: column; gap: 15px; padding-bottom: 8px; color: var(--apo-admin-ink, #26241f); }
 .apo-payments-header { display: flex; align-items: end; justify-content: space-between; gap: 18px; padding: 22px 0 16px; border-bottom: 1px solid var(--apo-admin-line, #d6d1c6); }
-.apo-payments-eyebrow { margin: 0 0 5px; color: var(--apo-admin-brand, #b3131b); font-size: 10px; font-weight: 700; letter-spacing: .13em; text-transform: uppercase; }
 .apo-payments-header h1 { margin: 0; color: #1A1816; font-family: var(--font-brand, Georgia, serif); font-size: clamp(27px, 2.7vw, 34px); font-weight: 400; letter-spacing: -.035em; line-height: 1.12; }
 .apo-payments-subtitle { margin: 6px 0 0; color: #5C574F; font-size: 13px; }
 .apo-payments-refresh { display: inline-flex; min-height: 37px; align-items: center; justify-content: center; gap: 7px; padding: 0 11px; border: 1px solid var(--apo-admin-line, #d6d1c6); border-radius: 4px; background: #fff; color: #1A1816; font: inherit; font-size: 12px; cursor: pointer; }
 .apo-payments-refresh:disabled { opacity: .6; cursor: wait; }
+.apo-payments-views { display: flex; flex-wrap: wrap; gap: 8px; }
+.apo-payments-views a { display: inline-flex; align-items: center; min-height: 36px; padding: 0 11px; border: 1px solid var(--apo-admin-line, #d6d1c6); border-radius: 4px; background: #fff; color: #1a1816; font-size: 12px; text-decoration: none; }
+.apo-payments-views a[aria-current="page"] { border-color: var(--apo-admin-brand, #b3131b); color: var(--apo-admin-brand, #b3131b); font-weight: 650; }
 .apo-payments-directory { min-width: 0; padding: 14px 15px 11px; border: 1px solid var(--apo-admin-line, #d6d1c6); border-radius: 5px; background: #fff; }
 .apo-payments-directory-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-bottom: 10px; border-bottom: 1px solid var(--apo-admin-line, #d6d1c6); }
 .apo-payments-directory-heading > div { display: flex; align-items: baseline; gap: 9px; }
 .apo-payments-directory-heading h2 { margin: 0; color: #1A1816; font-size: 14px; font-weight: 700; }
 .apo-payments-directory-heading > div > span, .apo-payments-directory-heading > span { color: #5C574F; font-size: 11px; }
 .apo-payments-filters { display: grid; grid-template-columns: minmax(240px, 1fr) minmax(190px, .38fr); gap: 9px; padding: 11px 0; }
+.apo-payments-filters.is-consultation { grid-template-columns: minmax(0, 1fr); }
 .apo-payments-search { display: flex; min-width: 0; align-items: center; gap: 7px; padding-left: 10px; border: 1px solid #d6d1c6; border-radius: 4px; color: #5C574F; }
 .apo-payments-search input, .apo-payments-filters select { width: 100%; min-width: 0; height: 36px; padding: 0 10px; border: 1px solid #d6d1c6; border-radius: 4px; background: #fff; color: #1A1816; font: inherit; font-size: 12px; }
 .apo-payments-search input { height: 34px; padding-left: 0; border: 0; outline: 0; }

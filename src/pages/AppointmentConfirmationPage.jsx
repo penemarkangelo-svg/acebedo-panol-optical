@@ -1,4 +1,5 @@
 import StatusIcon from "../components/StatusIcon";
+import { Eye } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import toast from "react-hot-toast";
@@ -6,6 +7,7 @@ import { useAuth } from "../context/AuthContext";
 import { supabase } from "../lib/supabaseClient";
 import Header from "../components/Header";
 import { AppointmentFooter } from "../appointments/AppointmentChrome";
+import { APPOINTMENT_SERVICES, getBookedAppointmentService } from "../appointments/appointmentServices";
 import { APPOINTMENT_TYPE, formatAppointmentDate, formatAppointmentTime, formatScreeningDate, getAppointmentReference, getScreeningReference, getStatusLabel } from "../appointments/appointmentUtils";
 import "../styles/AppointmentPage.css";
 
@@ -15,6 +17,7 @@ export default function AppointmentConfirmationPage() {
   const location = useLocation();
   const navigate = useNavigate();
   const [appointment, setAppointment] = useState(null);
+  const [bookedService, setBookedService] = useState(null);
   const [screening, setScreening] = useState(null);
   const [slotEndTime, setSlotEndTime] = useState(location.state?.slotEndTime || null);
   const [loading, setLoading] = useState(true);
@@ -50,15 +53,19 @@ export default function AppointmentConfirmationPage() {
 
       // Show the customer's latest completed screening as a read-only summary.
       // Booking remains valid when no result exists.
-      const { data: result } = await supabase
-        .from("vision_screening_results")
-        .select("id, created_at, status")
-        .eq("user_id", user.id)
-        .eq("status", "completed")
-        .order("created_at", { ascending: false })
-        .limit(1)
-        .maybeSingle();
-      if (active && result && location.state?.includeScreening !== false) setScreening(result);
+      const [{ data: result }, { service }] = await Promise.all([
+        supabase.from("vision_screening_results")
+          .select("id, created_at, status")
+          .eq("user_id", user.id)
+          .eq("status", "completed")
+          .order("created_at", { ascending: false })
+          .limit(1)
+          .maybeSingle(),
+        getBookedAppointmentService(booking.id),
+      ]);
+      if (!active) return;
+      setBookedService(service);
+      if (result && location.state?.includeScreening !== false) setScreening(result);
       setLoading(false);
     }
     if (user?.id && appointmentId) loadConfirmation();
@@ -142,14 +149,14 @@ export default function AppointmentConfirmationPage() {
               <div className="appointment-date-time">◷ &nbsp;{timeText}</div>
             </div>
             <div className="appointment-confirmation-info">
-              <h2>{APPOINTMENT_TYPE}</h2>
+              <h2>{APPOINTMENT_SERVICES[bookedService] || APPOINTMENT_TYPE}</h2>
               <div className="appointment-confirmation-date-time">
                 <div><small>Date</small><strong>{dateText}</strong></div>
                 <div><small>Time</small><strong>{timeText}</strong></div>
               </div>
               {screening ? (
                 <div className="appointment-confirmation-screening">
-                  <span aria-hidden="true">♧</span>
+                  <span aria-hidden="true"><Eye size={18} /></span>
                   <div><small>Vision screening</small><strong>Existing result available</strong><p>{formatScreeningDate(screening.created_at.slice(0, 10))} · {getScreeningReference(screening)}</p></div>
                 </div>
               ) : null}
@@ -168,7 +175,7 @@ export default function AppointmentConfirmationPage() {
         <section className="appointment-after-confirmation">
           <div><h2>All your visits, in one place.</h2><p>Return to Appointments to review this booking and your past visits.</p></div>
           <div className="appointment-confirmation-actions">
-            <Link className="appointment-primary-button" to="/appointments">View Appointments <span>→</span></Link>
+            <Link className="appointment-primary-button" to="/appointments">View Appointments</Link>
             <button className="appointment-secondary-button" type="button" onClick={addToCalendar} disabled={!slotEndTime}>Add to calendar <span aria-hidden="true">▣</span></button>
           </div>
         </section>

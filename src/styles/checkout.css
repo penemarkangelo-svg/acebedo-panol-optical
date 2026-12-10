@@ -312,6 +312,14 @@
   max-height: 28px;
 }
 
+.checkout-payment-logo--paypal {
+  color: #003087;
+  font-size: 1.4rem;
+  font-weight: 700;
+  font-style: italic;
+  letter-spacing: -0.04em;
+}
+
 .checkout-payment-unavailable {
   color: #5C574F;
   font-size: var(--acebedo-font-sm);

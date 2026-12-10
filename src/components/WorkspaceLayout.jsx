@@ -4,6 +4,9 @@ import { ChevronDown, LogOut, PanelLeftClose, PanelLeftOpen } from "lucide-react
 import toast from "react-hot-toast";
 import { useAuth } from "../context/AuthContext";
 import { supabase } from "../lib/supabaseClient";
+import useTeamPresence from "../hooks/useTeamPresence";
+import useWorkspaceNotifications from "../hooks/useWorkspaceNotifications";
+import { WorkspaceNotificationBell } from "./WorkspaceNotifications";
 import "../styles/AdminDashboard.css";
 
 const manilaHour = new Intl.DateTimeFormat("en-PH", { hour: "numeric", hourCycle: "h23", timeZone: "Asia/Manila" });
@@ -83,8 +86,8 @@ function WorkspaceAccountMenu({ displayName, email, role }) {
   );
 }
 
-function WorkspaceTopbar({ isDashboard, displayName, greetingName, email, role }) {
-  const { pathname } = useLocation();
+function WorkspaceTopbar({ isDashboard, displayName, greetingName, email, role, notificationFeed }) {
+  const { pathname, key } = useLocation();
   const [now, setNow] = useState(() => new Date());
 
   useEffect(() => {
@@ -109,18 +112,22 @@ function WorkspaceTopbar({ isDashboard, displayName, greetingName, email, role }
         <time className="apo-workspace-clock" dateTime={now.toISOString()} title="Philippine time">
           <span>{manilaDate.format(now)}</span>{" "}<span>{manilaTime.format(now)}</span>
         </time>
+        {notificationFeed && <WorkspaceNotificationBell key={key} feed={notificationFeed} />}
         <WorkspaceAccountMenu key={pathname} displayName={displayName} email={email} role={role} />
       </div>
     </div>
   );
 }
 
-export default function WorkspaceLayout({ name, dashboardPath, navItems }) {
+export default function WorkspaceLayout({ name, dashboardPath, navItems, notificationWorkspace }) {
   const { user } = useAuth();
   const { pathname } = useLocation();
   const [collapsed, setCollapsed] = useState(false);
   const [profile, setProfile] = useState(null);
   const userId = user?.id;
+  useTeamPresence(userId);
+  const notifications = useWorkspaceNotifications(notificationWorkspace, userId);
+  const notificationFeed = notificationWorkspace ? { ...notifications, path: `/${notificationWorkspace}/notifications` } : null;
   const groups = [...new Set(navItems.map(({ group }) => group))];
   const sidebarAction = collapsed ? "Expand" : "Collapse";
   const SidebarIcon = collapsed ? PanelLeftOpen : PanelLeftClose;
@@ -213,9 +220,9 @@ export default function WorkspaceLayout({ name, dashboardPath, navItems }) {
         </div>
       </aside>
       <main className="apo-admin-main">
-        <WorkspaceTopbar isDashboard={isDashboard} displayName={displayName} greetingName={greetingName} email={user?.email} role={name} />
+        <WorkspaceTopbar isDashboard={isDashboard} displayName={displayName} greetingName={greetingName} email={user?.email} role={name} notificationFeed={notificationFeed} />
         <div>
-          <Outlet />
+          <Outlet context={notificationFeed} />
         </div>
       </main>
     </div>

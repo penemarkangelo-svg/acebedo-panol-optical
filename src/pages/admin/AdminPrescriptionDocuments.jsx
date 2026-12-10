@@ -1,6 +1,6 @@
 import StatusIcon from "../../components/StatusIcon";
 import { useEffect, useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useOutletContext, useSearchParams } from "react-router-dom";
 import toast from "react-hot-toast";
 import {
   AlertCircle,
@@ -248,6 +248,9 @@ function ReviewDecision({ documentId, previewReady, onSaved, onConflict }) {
 }
 
 export default function AdminPrescriptionDocuments({ reviewMode = false }) {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const notificationFeed = useOutletContext();
+  const linkedUploadId = reviewMode ? searchParams.get("upload") : null;
   const [documents, setDocuments] = useState([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
@@ -305,11 +308,23 @@ export default function AdminPrescriptionDocuments({ reviewMode = false }) {
   const pendingCount = documents.filter((document) => document.status === "pending_review").length;
   const verifiedCount = documents.filter((document) => document.status === "validated").length;
   const resubmissionCount = documents.filter((document) => document.status === "rejected").length;
-  const selectedDocument = documents.find((document) => document.id === selectedDocumentId);
+  const selectedDocument = documents.find((document) => String(document.id) === String(selectedDocumentId ?? linkedUploadId));
   const columnCount = reviewMode ? 5 : 6;
+
+  function closeDocument() {
+    setSelectedDocumentId(null);
+    if (linkedUploadId) {
+      setSearchParams((current) => {
+        const next = new URLSearchParams(current);
+        next.delete("upload");
+        return next;
+      }, { replace: true });
+    }
+  }
 
   function handleReviewSaved(review) {
     setDocuments((current) => current.map((document) => document.id === review.id ? { ...document, ...review } : document));
+    notificationFeed?.refresh?.();
   }
 
   function refreshDocuments() {
@@ -364,8 +379,9 @@ export default function AdminPrescriptionDocuments({ reviewMode = false }) {
       </section>
 
       <p className="apo-prescriptions-privacy-note"><ShieldCheck size={14} /> Only customer-uploaded order prescriptions appear here. Clinic-issued prescriptions remain in their separate workflow.</p>
+      {!loading && !loadError && linkedUploadId && !selectedDocument && <p role="status">The linked prescription is no longer available.</p>}
       {!loading && selectedDocument && (
-        <DocumentPreview key={selectedDocument.id} document={selectedDocument} onClose={() => setSelectedDocumentId(null)} reviewMode={reviewMode} onReviewSaved={handleReviewSaved} onReviewConflict={refreshDocuments} />
+        <DocumentPreview key={selectedDocument.id} document={selectedDocument} onClose={closeDocument} reviewMode={reviewMode} onReviewSaved={handleReviewSaved} onReviewConflict={refreshDocuments} />
       )}
     </div>
   );

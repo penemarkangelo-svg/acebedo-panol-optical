@@ -5,7 +5,7 @@
 
 // Temporary walkthrough mode. Set to false to restore 15 trials per eye,
 // hand/eye verification, and mandatory card detection. Restart screening afterward.
-export const DEMO_MODE = true;
+export const DEMO_MODE = false;
 
 export const SESSION_KEYS = {
   calibration: "acebedoVisionCalibration",
@@ -16,7 +16,8 @@ export const SESSION_KEYS = {
 };
 
 export const MEDIAPIPE = {
-  wasmUrl: "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision/wasm",
+  // Keep the runtime files on the version installed by package.json.
+  wasmUrl: "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.1.1/wasm",
   modelUrl:
     "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task",
   handModelUrl:
@@ -68,22 +69,18 @@ export const ACUITY = {
 
 /* Relative viewing-position monitoring (engineering prototype, not clinically validated) */
 export const POSITION_MONITOR = {
-  checkIntervalMs: 200,
-  smoothing: 0.08,
+  checkIntervalMs: 120,
+  positionSettlingMs: 140,
+  positionWarningConfirmMs: 180,
+  maxFrameAgeMs: 500,
+  // Center drift is measured as a fraction of the saved face width/height.
+  tolerance: { scale: 0.20, x: 0.30, y: 0.25 },
   eyeCoveredThreshold: 0.18,
   handEyeOverlapThreshold: 0.14,
-  handCoverConfirmScore: 1,
-  handCoverMaxScore: 3,
-  handCoverMissDecay: 0.25,
-  handCoverReleaseScore: 0.25,
+  testingEyeHandOverlapThreshold: 0.35,
+  handCropRetryMs: 240,
+  questionHoldMs: 550,
   handDetectionConfidence: 0.4,
-  warning: { scale: 0.25, x: 0.35, y: 0.35 },
-  pause: { scale: 0.35, x: 0.45, y: 0.45 },
-  resume: { scale: 0.2, x: 0.3, y: 0.3 },
-  warningConfirmMs: 1500,
-  pauseConfirmMs: 3000,
-  faceLostMs: 1200,
-  multipleFaceMs: 900,
 };
 
 /*

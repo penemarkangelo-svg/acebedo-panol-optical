@@ -1,5 +1,16 @@
-import { POSITION_MONITOR } from "../constants/screeningConfig";
 import { distance } from "./acuityMath";
+
+// Use the middle of the face for position so a covered eye does not set the scale.
+export function getFacePositionAnchor(landmarks) {
+  const forehead = landmarks?.[10];
+  const nose = landmarks?.[1];
+  const chin = landmarks?.[152];
+  if (!forehead || !nose || !chin) return null;
+
+  const height = chin.y - forehead.y;
+  if (height <= 0 || ![nose.x, nose.y, height].every(Number.isFinite)) return null;
+  return { x: nose.x, y: nose.y, height };
+}
 
 /*
  * Relative (not absolute) face measurements, compared against later frames.
@@ -34,27 +45,6 @@ export function getRelativeFaceMetrics(landmarks) {
   };
 }
 
-export function smoothMetrics(prev, next) {
-  if (!prev) return next;
-
-  const k = POSITION_MONITOR.smoothing;
-  const out = {};
-
-  for (const key of [
-    "eyeDistance",
-    "faceWidth",
-    "faceHeight",
-    "centerX",
-    "centerY",
-  ]) {
-    out[key] = prev[key] * (1 - k) + next[key] * k;
-  }
-
-  if (prev.blink) out.blink = prev.blink;
-
-  return out;
-}
-
 export function getMovementMessage({
   scaleExceeded,
   xExceeded,
@@ -68,7 +58,7 @@ export function getMovementMessage({
   }
 
   if (xExceeded || yExceeded) {
-    return "You have moved mostly out of the camera view. Please center yourself.";
+    return "Center your face inside the guide.";
   }
 
   return "Please return to your original viewing distance.";

@@ -1,5 +1,6 @@
 import StatusIcon from "../../components/StatusIcon";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import toast from "react-hot-toast";
 import {
   AlertCircle,
@@ -15,9 +16,11 @@ import {
   X,
 } from "lucide-react";
 import { supabase } from "../../lib/supabaseClient";
+import { APPOINTMENT_SERVICES, getBookedAppointmentService } from "../../appointments/appointmentServices";
 import { formatAppointmentDate, formatAppointmentTime, getAppointmentReference, toLocalDateKey } from "../../appointments/appointmentUtils";
 import "../../styles/AdminAppointments.css";
 import AppointmentAvailability from "../../components/AppointmentAvailability";
+import AppointmentConsultationPayment from "./AppointmentConsultationPayment";
 
 const STATUS_OPTIONS = [
   ["pending", "Pending"],
@@ -26,6 +29,7 @@ const STATUS_OPTIONS = [
   ["cancelled", "Cancelled"],
   ["no_show", "No-show"],
 ];
+const APPOINTMENT_FIELDS = "id, user_id, customer_name, email, contact_number, appointment_date, appointment_time, status, notes, created_at, appointment_slot:appointment_slots!appointments_appointment_slot_id_fkey(id, slot_date, start_time, end_time, capacity, booked_count, status)";
 
 const humanize = (status = "pending") => status.replaceAll("_", " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
 
@@ -43,20 +47,9 @@ function isSlotOpen(slot, now = new Date()) {
     && new Date(`${slot.slot_date}T${slot.start_time}`).getTime() > now.getTime();
 }
 
-function AppointmentCheckout({ appointmentId }) {
-  const [checkout, setCheckout] = useState(null);
+function AppointmentCheckout({ appointmentId, checkout, loadError, onCheckoutStarted }) {
   const [starting, setStarting] = useState(false);
   const [error, setError] = useState("");
-
-  useEffect(() => {
-    let active = true;
-    supabase.rpc("staff_visit_checkout", { p_appointment_id: appointmentId }).then(({ data, error: loadError }) => {
-      if (!active) return;
-      if (loadError) setError(loadError.code === "22023" ? loadError.message : "In-clinic checkout could not be loaded.");
-      else setCheckout(data);
-    });
-    return () => { active = false; };
-  }, [appointmentId]);
 
   async function start() {
     setStarting(true);
@@ -66,7 +59,7 @@ function AppointmentCheckout({ appointmentId }) {
         p_appointment_id: appointmentId, p_start: true,
       });
       if (startError) throw startError;
-      setCheckout(data);
+      onCheckoutStarted(data);
     } catch {
       setError("In-clinic checkout could not be started. Try again.");
     } finally {
@@ -82,7 +75,8 @@ function AppointmentCheckout({ appointmentId }) {
     <section className="apo-appointment-detail-section">
       <div className="apo-appointment-detail-heading"><h3>In-clinic checkout</h3></div>
       {error && <p role="alert">{error}</p>}
-      {!checkout && !error && <p role="status">Checking in-clinic checkout.</p>}
+      {loadError && <p role="alert">{loadError.code === "22023" ? loadError.message : "In-clinic checkout could not be loaded."}</p>}
+      {!checkout && !loadError && <p role="status">Checking in-clinic checkout.</p>}
       {order && <p>Order #APO-{order.id} · {orderLabel}</p>}
       {checkout?.open && <p role="status">Checkout started. The customer can order from their account today.</p>}
       {checkout && !checkout.open && (!order || (order.status === "cancelled" && !order.paid)) && (
@@ -94,7 +88,88 @@ function AppointmentCheckout({ appointmentId }) {
   );
 }
 
-function AppointmentDetails({ appointment, onClose, onStatusSaved }) {
+function AppointmentVisitActions({ appointment, initialService }) {
+  const { id, appointment_date: date, appointment_time: time, status } = appointment;
+  const [openedAt] = useState(() => Date.now());
+  const [selectedService, setSelectedService] = useState(initialService);
+  const [bookedServiceResult, setBookedServiceResult] = useState(null);
+  const [paymentResult, setPaymentResult] = useState(null);
+  const [checkoutResult, setCheckoutResult] = useState(null);
+  const canRecord = ["confirmed", "completed"].includes(status)
+    && Date.parse(`${date}T${time}+08:00`) <= openedAt;
+  const canStartCheckout = status === "completed";
+
+  useEffect(() => {
+    let active = true;
+    async function loadVisitActions() {
+      const result = await getBookedAppointmentService(id);
+      if (!active) return;
+      setBookedServiceResult(result);
+      if (result.error) return;
+
+      if (result.service !== "eyewear") {
+        supabase.rpc("get_consultation_payment_records", { p_appointment_id: id })
+          .maybeSingle().then(({ data, error }) => {
+            if (active) setPaymentResult({ data, error });
+          });
+      }
+      if (canStartCheckout && result.service !== "consultation") {
+        supabase.rpc("staff_visit_checkout", { p_appointment_id: id }).then(({ data, error }) => {
+          if (active) setCheckoutResult({ data, error });
+        });
+      }
+    }
+    loadVisitActions();
+    return () => { active = false; };
+  }, [id, canStartCheckout]);
+
+  if (!bookedServiceResult) return <p role="status">Loading appointment type.</p>;
+  if (bookedServiceResult.error) return <p role="alert">Appointment type could not be loaded. Reopen the appointment to try again.</p>;
+
+  const bookedService = bookedServiceResult.service;
+  const payment = paymentResult?.data;
+  const checkout = checkoutResult?.data;
+  const recordedService = payment ? "consultation" : checkout?.open || checkout?.order ? "eyewear" : "";
+  const service = bookedService || selectedService || recordedService;
+
+  return (
+    <>
+      {bookedService && (
+        <section className="apo-appointment-detail-section">
+          <div className="apo-appointment-detail-heading"><h3>Booked service</h3></div>
+          <p>{APPOINTMENT_SERVICES[bookedService]}</p>
+        </section>
+      )}
+      {!bookedService && (canRecord || canStartCheckout) && (
+        <fieldset className="apo-appointment-visit-service">
+          <legend>Service chosen at the visit</legend>
+          {Object.entries(APPOINTMENT_SERVICES).map(([value, label]) => (
+            <label key={value}>
+              <input type="radio" name="visit-service" value={value} checked={service === value} onChange={() => setSelectedService(value)} />
+              {label}
+            </label>
+          ))}
+        </fieldset>
+      )}
+      {service === "consultation" && (canRecord || payment || !paymentResult) && (
+        <AppointmentConsultationPayment appointmentId={id} canRecord={canRecord}
+          payment={payment} loading={!paymentResult} loadError={paymentResult?.error}
+          onPaymentRecorded={(data) => setPaymentResult({ data, error: null })} />
+      )}
+      {service === "eyewear" && (canRecord || canStartCheckout) && (canStartCheckout ? (
+        <AppointmentCheckout appointmentId={id} checkout={checkout} loadError={checkoutResult?.error}
+          onCheckoutStarted={(data) => setCheckoutResult({ data, error: null })} />
+      ) : (
+        <section className="apo-appointment-detail-section">
+          <div className="apo-appointment-detail-heading"><h3>In-clinic checkout</h3></div>
+          <p>Mark the appointment Completed to start checkout.</p>
+        </section>
+      ))}
+    </>
+  );
+}
+
+function AppointmentDetails({ appointment, initialService, onClose, onStatusSaved }) {
   const [nextStatus, setNextStatus] = useState(appointment.status);
   const [saving, setSaving] = useState(false);
   const closed = !isActive(appointment.status);
@@ -176,7 +251,7 @@ function AppointmentDetails({ appointment, onClose, onStatusSaved }) {
             </section>
           )}
 
-          {appointment.status === "completed" && <AppointmentCheckout appointmentId={appointment.id} />}
+          <AppointmentVisitActions appointment={appointment} initialService={initialService} />
 
           <div className="apo-appointment-clinical-note">
             <AlertCircle size={16} />
@@ -209,6 +284,8 @@ function AppointmentDetails({ appointment, onClose, onStatusSaved }) {
 }
 
 export default function AdminAppointments() {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const appointmentId = searchParams.get("appointment");
   const [appointments, setAppointments] = useState([]);
   const [slots, setSlots] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -218,6 +295,7 @@ export default function AdminAppointments() {
   const [statusFilter, setStatusFilter] = useState("all");
   const [dateFilter, setDateFilter] = useState("upcoming");
   const [selectedAppointment, setSelectedAppointment] = useState(null);
+  const [linkedAppointment, setLinkedAppointment] = useState(null);
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -227,7 +305,7 @@ export default function AdminAppointments() {
     const [appointmentsResult, slotsResult] = await Promise.all([
       supabase
         .from("appointments")
-        .select("id, user_id, customer_name, email, contact_number, appointment_date, appointment_time, status, notes, created_at, appointment_slot:appointment_slots!appointments_appointment_slot_id_fkey(id, slot_date, start_time, end_time, capacity, booked_count, status)")
+        .select(APPOINTMENT_FIELDS)
         .order("appointment_date", { ascending: true })
         .order("appointment_time", { ascending: true }),
       supabase
@@ -253,6 +331,34 @@ export default function AdminAppointments() {
   }, []);
 
   useEffect(() => { loadData(); }, [loadData]);
+
+  useEffect(() => {
+    if (!appointmentId || !/^\d+$/.test(appointmentId)) return;
+    let active = true;
+    async function loadAppointment() {
+      const { data } = await supabase.from("appointments").select(APPOINTMENT_FIELDS)
+        .eq("id", appointmentId).maybeSingle();
+      if (active) setLinkedAppointment({ id: appointmentId, data });
+    }
+    loadAppointment();
+    return () => { active = false; };
+  }, [appointmentId]);
+
+  const activeLink = appointmentId && linkedAppointment?.id === appointmentId ? linkedAppointment : null;
+  const openAppointment = selectedAppointment || activeLink?.data;
+
+  function closeAppointment() {
+    setSelectedAppointment(null);
+    setLinkedAppointment(null);
+    if (appointmentId) {
+      setSearchParams((previous) => {
+        const next = new URLSearchParams(previous);
+        next.delete("appointment");
+        next.delete("visitService");
+        return next;
+      }, { replace: true });
+    }
+  }
 
   const now = new Date();
   const todayKey = toLocalDateKey(now);
@@ -294,7 +400,6 @@ export default function AdminAppointments() {
     <div className="apo-appointments-page">
       <header className="apo-appointments-header">
         <div>
-          <p className="apo-appointments-eyebrow">Eye care</p>
           <h1>Appointment Management</h1>
           <p className="apo-appointments-subtitle">Review patient bookings, monitor time-slot capacity, and update visit status.</p>
         </div>
@@ -302,6 +407,7 @@ export default function AdminAppointments() {
           {loading ? <Loader2 size={15} className="is-spinning" /> : <RotateCw size={15} />} Refresh
         </button>
       </header>
+      {activeLink && !activeLink.data && <p role="alert">The linked appointment could not be opened.</p>}
 
       <section className="apo-appointments-metrics" aria-label="Appointment overview">
         <article><span>Today’s appointments</span><strong>{loading || loadError ? "—" : todayAppointments.length}</strong><small>Active visits scheduled today</small></article>
@@ -344,7 +450,9 @@ export default function AdminAppointments() {
 
       <AppointmentAvailability revision={availabilityRevision} refreshing={loading} onRefresh={loadData} />
 
-      {selectedAppointment && <AppointmentDetails appointment={selectedAppointment} onClose={() => setSelectedAppointment(null)} onStatusSaved={handleStatusSaved} />}
+      {openAppointment && <AppointmentDetails key={openAppointment.id} appointment={openAppointment}
+        initialService={activeLink?.data && searchParams.get("visitService") === "consultation" ? "consultation" : ""}
+        onClose={closeAppointment} onStatusSaved={handleStatusSaved} />}
     </div>
   );
 }

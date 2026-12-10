@@ -40,7 +40,8 @@ import AdminPayments from "./pages/admin/AdminPayments";
 import ScreeningRecords from "./pages/admin/AdminScreeningRecords";
 import ClinicStaffLayout from "./pages/staff/ClinicStaffLayout";
 import StaffDashboard from "./pages/staff/StaffDashboard";
-import OptometristWorkspace, { OptometristSection } from "./pages/optometrist/OptometristWorkspace";
+import OptometristWorkspace from "./pages/optometrist/OptometristWorkspace";
+import WorkspaceNotifications from "./components/WorkspaceNotifications";
 import OptometristDashboard from "./pages/optometrist/OptometristDashboard";
 import OptometristAppointments from "./pages/optometrist/OptometristAppointments";
 import OptometristClinicalRecords from "./pages/optometrist/OptometristClinicalRecords";
@@ -186,8 +187,10 @@ function App() {
         <Route path="/staff" element={<StaffRoute><ClinicStaffLayout /></StaffRoute>}>
           <Route index element={<Navigate to="/staff/dashboard" replace />} />
           <Route path="dashboard" element={<StaffDashboard />} />
-          <Route path="orders" element={<AdminOrders />} />
+          <Route path="orders" element={<AdminOrders ordersPath="/staff/orders" />} />
+          <Route path="orders/:id" element={<AdminOrders ordersPath="/staff/orders" />} />
           <Route path="appointments" element={<AdminAppointments />} />
+          <Route path="notifications" element={<WorkspaceNotifications />} />
         </Route>
         <Route path="/optometrist" element={<OptometristRoute><OptometristWorkspace /></OptometristRoute>}>
           <Route index element={<Navigate to="/optometrist/dashboard" replace />} />
@@ -197,7 +200,7 @@ function App() {
           <Route path="prescriptions" element={<AdminPrescriptionDocuments reviewMode />} />
           <Route path="review-history" element={<Navigate to="/optometrist/prescriptions" replace />} />
           <Route path="clinical-records" element={<OptometristClinicalRecords />} />
-          <Route path="notifications" element={<OptometristSection section="notifications" />} />
+          <Route path="notifications" element={<WorkspaceNotifications />} />
         </Route>
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>

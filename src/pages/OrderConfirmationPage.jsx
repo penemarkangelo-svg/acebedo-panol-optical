@@ -2,10 +2,10 @@ import StatusIcon from "../components/StatusIcon";
 import { useEffect, useState } from "react";
 import { Link, useLocation, useParams, useSearchParams } from "react-router-dom";
 import { supabase } from "../lib/supabaseClient";
+import { invokeOrderCheckout, isPaymentCheckoutUrl } from "../lib/paymentCheckout";
 import { readOrderPrescriptionReviews } from "../lib/orderPrescriptionUploads";
 import toast from "react-hot-toast";
 import {
-  FaArrowLeft,
   FaArrowRight,
   FaBoxOpen,
   FaCheckCircle,
@@ -31,7 +31,7 @@ async function readCheckoutResponse(data, error) {
 
 const ORDER_STEPS = [
   { key: "1", title: "Order saved", description: "Your order details are saved." },
-  { key: "2", title: "Payment confirmed", description: "Your QR Ph payment has been confirmed." },
+  { key: "2", title: "Payment confirmed", description: "Your payment has been confirmed." },
   { key: "3", title: "Prescription review", description: "An optometrist will review the prescription, if one was submitted." },
   { key: "4", title: "Preparation", description: "The clinic is preparing your eyewear and order." },
   { key: "5", title: "Ready for pickup", description: "The clinic will let you know when your order is ready." },
@@ -65,6 +65,9 @@ export default function OrderConfirmationPage() {
   const [previewImage, setPreviewImage] = useState(null);
   const isPickup = order?.fulfillment_method === "pickup";
   const paymentReturn = searchParams.get("payment");
+  const captureApproved = paymentReturn === "return" && searchParams.get("provider") === "paypal";
+  const [paymentProvider, setPaymentProvider] = useState(null);
+  const paymentMethodLabel = paymentProvider === "paypal" ? "PayPal" : paymentProvider === "paymongo" ? "QR Ph" : "Online payment";
   const currentReview = prescriptionReview?.orderId === orderId ? prescriptionReview.data : null;
   const reviewOrderStatus = order?.order_status;
   const reviewProgress = order?.step_statuses?.["3"];
@@ -142,6 +145,14 @@ export default function OrderConfirmationPage() {
 
   const orderStatus = order?.order_status;
   useEffect(() => {
+    if (!orderStatus || orderStatus === "pending") return undefined;
+    let active = true;
+    invokeOrderCheckout({ orderId: Number(orderId), providerOnly: true }).then(({ data }) => {
+      if (active && data?.provider) setPaymentProvider(data.provider);
+    }).catch(() => {});
+    return () => { active = false; };
+  }, [orderId, orderStatus]);
+  useEffect(() => {
     if (orderStatus !== "pending") return undefined;
     let active = true;
     let timeout;
@@ -184,12 +195,11 @@ export default function OrderConfirmationPage() {
     }
     let active = true;
     setPaymentRetryAvailability("checking");
-    supabase.functions.invoke("create-paymongo-checkout", {
-      body: { orderId: Number(orderId) },
-    }).then(async ({ data, error }) => {
+    invokeOrderCheckout({ orderId: Number(orderId), captureApproved }).then(async ({ data, error }) => {
       if (!active) return;
       const result = await readCheckoutResponse(data, error);
       if (!active) return;
+      if (result?.provider) setPaymentProvider(result.provider);
       if (result?.alreadyPaid || result?.paymentConfirmationPending) setPaymentRetryAvailability("confirming");
       else if (result?.paymentWindowExpired || result?.orderNotPayable) setPaymentRetryAvailability("expired");
       else setPaymentRetryAvailability(result?.checkoutUrl || result?.canResumeOrder ? "available" : "unavailable");
@@ -197,14 +207,12 @@ export default function OrderConfirmationPage() {
       if (active) setPaymentRetryAvailability("unavailable");
     });
     return () => { active = false; };
-  }, [order?.order_status, orderId, paymentCheckVersion]);
+  }, [order?.order_status, orderId, paymentCheckVersion, captureApproved]);
 
   useEffect(() => {
     if (orderStatus !== "cancelled") return undefined;
     let active = true;
-    supabase.functions.invoke("create-paymongo-checkout", {
-      body: { orderId: Number(orderId), checkClosedOrder: true },
-    }).then(({ data, error }) => {
+    invokeOrderCheckout({ orderId: Number(orderId), checkClosedOrder: true }).then(({ data, error }) => {
       if (active && !error && data?.closedPaymentStatus) {
         setClosedCheckout({ ...data, orderId });
       }
@@ -219,19 +227,17 @@ export default function OrderConfirmationPage() {
     })
     : "";
   const canCancel = order
-    && ["pending", "verifying"].includes(order.order_status)
+    && order.order_status === "pending"
     && stepStatuses[3] !== "Completed";
   const hasPrescription = Boolean(currentReview) || items.some((item) => item.prescription_data);
 
   const handleRetryPayment = async () => {
     setRetryingPayment(true);
-    const { data, error } = await supabase.functions.invoke("create-paymongo-checkout", {
-      body: { orderId: Number(orderId) },
-    });
+    const { data, error } = await invokeOrderCheckout({ orderId: Number(orderId), captureApproved: true });
     const result = await readCheckoutResponse(data, error);
     if (result?.alreadyPaid || result?.paymentConfirmationPending) {
       setPaymentRetryAvailability("confirming");
-      toast("Checking your QR Ph payment. Please wait before trying again.");
+      toast("Checking your payment. Please wait before trying again.");
       setRetryingPayment(false);
       return;
     }
@@ -240,7 +246,7 @@ export default function OrderConfirmationPage() {
       setRetryingPayment(false);
       return;
     }
-    if (error || !result?.checkoutUrl?.startsWith("https://checkout.paymongo.com/")) {
+    if (error || !isPaymentCheckoutUrl(result?.checkoutUrl)) {
       setPaymentRetryAvailability(result?.canResumeOrder ? "available" : "unavailable");
       toast.error(result?.error || error?.message || "We couldn’t check this payment. Refresh the page and try again.");
       setRetryingPayment(false);
@@ -250,35 +256,50 @@ export default function OrderConfirmationPage() {
   };
 
   const handleCancelOrder = async () => {
-    if (!order) return;
+    if (!canCancel || cancelling) return;
     setCancelling(true);
-    const { data, error } = await supabase
-      .from("orders")
-      .update({ order_status: "cancelled", updated_at: new Date().toISOString() })
-      .eq("id", order.id)
-      .eq("order_status", order.order_status)
-      .select()
-      .single();
-    if (error) {
-      toast.error("We couldn’t cancel the order. Please try again.");
-    } else {
-      setCustomerCancelledOrderId(orderId);
-      setOrder(data);
-      setShowCancelModal(false);
-      toast.success("You cancelled this order.");
-      supabase.functions.invoke("create-paymongo-checkout", {
-        body: { orderId: Number(order.id) },
-      }).then(({ data: paymentData, error: paymentError }) => {
-        if (paymentData?.paymentConfirmationPending) {
-          toast("PayMongo may still be processing your QR Ph payment.");
-        } else if (paymentError || paymentData?.paymentStatusUnavailable) {
-          toast.error("We couldn’t confirm that the QR Ph checkout is closed. Contact the clinic if you already started payment.");
+    try {
+      const { data, error } = await supabase
+        .from("orders")
+        .update({ order_status: "cancelled" })
+        .eq("id", order.id)
+        .eq("order_status", order.order_status)
+        .select()
+        .maybeSingle();
+      if (error) {
+        toast.error("We couldn’t cancel the order. Please try again.");
+      } else if (!data) {
+        const { data: latestOrder, error: refreshError } = await supabase
+          .from("orders").select("*").eq("id", order.id).maybeSingle();
+        if (!refreshError && latestOrder) {
+          setOrder(latestOrder);
+          setShowCancelModal(false);
+          toast(latestOrder.order_status === "cancelled"
+            ? "This order is already cancelled."
+            : "The order status has changed. Please review its latest status.");
+        } else {
+          toast.error("The order could not be refreshed. Reload the page to check its status.");
         }
-      }).catch(() => {
-        toast.error("We couldn’t confirm that the QR Ph checkout is closed. Contact the clinic if you already started payment.");
-      }).finally(() => setPaymentCheckVersion((version) => version + 1));
+      } else {
+        setCustomerCancelledOrderId(orderId);
+        setOrder(data);
+        setShowCancelModal(false);
+        toast.success("You cancelled this order.");
+        invokeOrderCheckout({ orderId: Number(order.id) }).then(({ data: paymentData, error: paymentError }) => {
+          if (paymentData?.paymentConfirmationPending) {
+            toast("Your payment provider may still be processing your payment.");
+          } else if (paymentError || paymentData?.paymentStatusUnavailable) {
+            toast.error("We couldn't confirm the payment status. Contact the clinic if you already started payment.");
+          }
+        }).catch(() => {
+          toast.error("We couldn't confirm the payment status. Contact the clinic if you already started payment.");
+        }).finally(() => setPaymentCheckVersion((version) => version + 1));
+      }
+    } catch {
+      toast.error("We couldn't cancel the order. Check your connection and try again.");
+    } finally {
+      setCancelling(false);
     }
-    setCancelling(false);
   };
 
   if (loading) {
@@ -311,27 +332,27 @@ export default function OrderConfirmationPage() {
     if (paymentRetryAvailability === "expired") {
       banner = { tone: "expired", icon: <FaExclamationCircle aria-hidden="true" />, title: "Payment window expired", description: "If you were charged, contact the clinic before placing another order. Otherwise, start a new order from your cart." };
     } else if (paymentRetryAvailability === "confirming") {
-      banner = { tone: "checking", icon: <FaClock aria-hidden="true" />, title: "We’re verifying your payment", description: "If you already paid, please wait here. This page will update automatically when PayMongo confirms your payment." };
+      banner = { tone: "checking", icon: <FaClock aria-hidden="true" />, title: "We’re verifying your payment", description: "If you already paid, please wait here. This page will update automatically when your payment provider confirms payment." };
     } else if (paymentReturn === "setup-failed") {
-      banner = { tone: "pending", icon: <FaExclamationCircle aria-hidden="true" />, title: "Your order is saved", description: location.state?.checkoutError || (paymentRetryAvailability === "available" ? "The QR Ph page did not open. Your items are still reserved; try again while the payment window is open." : "The QR Ph page did not open. We’re checking whether the reserved order can still be paid.") };
+      banner = { tone: "pending", icon: <FaExclamationCircle aria-hidden="true" />, title: "Your order is saved", description: location.state?.checkoutError || (paymentRetryAvailability === "available" ? "The payment page did not open. Your items are still reserved; try again while the payment window is open." : "The payment page did not open. We’re checking whether the reserved order can still be paid.") };
     } else if (paymentRetryAvailability === "unavailable") {
       banner = { tone: "checking", icon: <FaClock aria-hidden="true" />, title: "We couldn’t check your payment status", description: "Check again before attempting payment. If you were charged and the status stays unavailable, contact the clinic with your order reference." };
     } else if (canResumePayment) {
-      banner = { tone: "pending", icon: <FaClock aria-hidden="true" />, title: checkoutWasInterrupted ? "Payment wasn’t completed" : "Awaiting payment", description: "Your order is saved. Select Resume QR Ph payment to continue." };
+      banner = { tone: "pending", icon: <FaClock aria-hidden="true" />, title: checkoutWasInterrupted ? "Payment wasn’t completed" : "Awaiting payment", description: "Your order is saved. Select Resume payment to continue." };
     } else {
-      banner = { tone: "checking", icon: <FaClock aria-hidden="true" />, title: "Checking payment status", description: "Please wait while we check with PayMongo." };
+      banner = { tone: "checking", icon: <FaClock aria-hidden="true" />, title: "Checking payment status", description: "Please wait while we check your payment." };
     }
   } else if (status === "cancelled") {
     const closedByCustomer = customerCancelledOrderId === orderId;
     const expired = !closedByCustomer && closedPayment?.paymentWindowExpired;
     const reason = expired
-      ? "The system closed this order when the QR Ph payment window ended."
+      ? "The system closed this order when the payment window ended."
       : closedByCustomer ? "You cancelled this order." : "This order is closed and can no longer be paid.";
     const paymentMessage = {
       paid: "Payment was received. Contact the clinic with your order reference for the next step.",
-      confirming: "PayMongo may still be processing your payment. Wait for confirmation before paying again.",
-      failed: "PayMongo did not complete the payment for this order.",
-      unpaid: "PayMongo closed the checkout without a completed payment.",
+      confirming: "Your payment provider may still be processing your payment. Wait for confirmation before paying again.",
+      failed: "The payment provider did not complete payment for this order.",
+      unpaid: "Checkout closed without a completed payment.",
     }[closedPaymentStatus] ?? "No payment has been confirmed for this order.";
     banner = {
       tone: expired ? "expired" : "cancelled",
@@ -347,7 +368,7 @@ export default function OrderConfirmationPage() {
     const nextUpdate = isPickup
       ? "Track this order to see when it’s ready for pickup at the Rosario Branch."
       : "Track this order to see when it’s out for delivery.";
-    banner = { tone: "success", icon: <FaCheckCircle aria-hidden="true" />, title: "Payment received", description: `PayMongo confirmed your payment of ${formatPrice(order.total)} for order ${orderReference}. ${nextUpdate}` };
+    banner = { tone: "success", icon: <FaCheckCircle aria-hidden="true" />, title: "Payment received", description: `Your payment provider confirmed payment of ${formatPrice(order.total)} for order ${orderReference}. ${nextUpdate}` };
   } else if (status === "ready_for_pickup") {
     banner = { tone: "success", icon: <StatusIcon status="ready_for_pickup" />, title: "Your order is ready for pickup", description: "Your order is ready at the Rosario Branch." };
   } else if (status === "ready_for_delivery" || status === "out_for_delivery") {
@@ -400,6 +421,7 @@ export default function OrderConfirmationPage() {
   const subtotal = order.subtotal ?? items.reduce((sum, item) => sum + Number(item.subtotal || 0), 0);
   const shipping = Number(order.shipping_fee || 0);
   const total = Number(order.total || subtotal + shipping);
+  const showSubtotal = shipping !== 0 || Math.round(Number(subtotal) * 100) !== Math.round(total * 100);
   const itemCount = items.reduce((sum, item) => sum + Number(item.quantity || 0), 0);
   const deliveryAddress = [order.delivery_address, order.delivery_notes].filter(Boolean).join(" · ");
 
@@ -408,9 +430,6 @@ export default function OrderConfirmationPage() {
       <Header />
       <main className="order-details">
         <div className="order-details__container">
-          <Link to="/orders" className="order-details__back order-details__back-button">
-            <FaArrowLeft aria-hidden="true" /> Back to Order History
-          </Link>
           <header className="order-details__heading">
             <div>
               <p className="order-details__eyebrow">ORDER DETAILS</p>
@@ -428,7 +447,7 @@ export default function OrderConfirmationPage() {
             </div>
             {canResumePayment && (
               <button type="button" className="order-details__primary-button" onClick={handleRetryPayment} disabled={retryingPayment}>
-                {retryingPayment ? "Opening QR Ph…" : "Resume QR Ph payment"}
+                {retryingPayment ? "Opening payment…" : "Resume payment"}
                 {!retryingPayment && <FaArrowRight aria-hidden="true" />}
               </button>
             )}
@@ -467,18 +486,18 @@ export default function OrderConfirmationPage() {
                         {item.prescription_data && <span className="order-details__rx"><FaEye aria-hidden="true" /> Prescription submitted</span>}
                       </div>
                       <div className="order-details__quantity"><strong>{item.quantity}</strong></div>
-                      <div className="order-details__item-price"><strong>{formatPrice(item.subtotal)}</strong><span>{formatPrice(item.unit_price)} each</span></div>
+                      <div className="order-details__item-price"><strong>{formatPrice(item.subtotal)}</strong>{Number(item.quantity) > 1 && <span>{formatPrice(item.unit_price)} each</span>}</div>
                     </article>
                   ))}
                 </div>
 
                 <dl className="order-details__totals">
-                  <div><dt>Subtotal</dt><dd>{formatPrice(subtotal)}</dd></div>
+                  {showSubtotal && <div><dt>Subtotal</dt><dd>{formatPrice(subtotal)}</dd></div>}
                   <div><dt>{isPickup ? "Store pickup" : "Delivery"}</dt><dd>{isPickup && shipping === 0 ? "Free" : formatPrice(shipping)}</dd></div>
                   <div className="order-details__grand-total"><dt>Total</dt><dd>{formatPrice(total)}</dd></div>
                 </dl>
                 <div className="order-details__payment-line">
-                  <div><span>Payment method</span><strong>QR Ph</strong></div>
+                  <div><span>Payment method</span><strong>{paymentMethodLabel}</strong></div>
                   <div>
                     <span>Payment status</span>
                     <strong className={`order-details__payment-status order-details__payment-status--${paymentStatus.tone}`}>
@@ -512,7 +531,7 @@ export default function OrderConfirmationPage() {
                     <div>
                       <span className="order-details__step-kicker">NEXT STEP</span>
                       <h3>{paymentRetryAvailability === "expired" ? "Place a new order" : paymentNeedsCheck ? "Payment confirmation" : paymentRetryAvailability === "unavailable" ? "Check payment status" : "Complete payment"}</h3>
-                      <p>{paymentRetryAvailability === "expired" ? "Return to your cart and check out again to reserve the items." : paymentNeedsCheck ? "We're checking your QR Ph payment status." : paymentRetryAvailability === "unavailable" ? "Use Check again above to look up your payment status." : "Once payment is complete, the clinic can begin processing your order."}</p>
+                      <p>{paymentRetryAvailability === "expired" ? "Return to your cart and check out again to reserve the items." : paymentNeedsCheck ? "We're checking your payment status." : paymentRetryAvailability === "unavailable" ? "Use Check again above to look up your payment status." : "Once payment is complete, the clinic can begin processing your order."}</p>
                     </div>
                   </div>
                 ) : status === "cancelled" ? (
@@ -573,10 +592,13 @@ export default function OrderConfirmationPage() {
 
               {canCancel && (
                 <section className="order-details__cancel">
-                  <div><h2>Need to change this order?</h2><p>You can cancel before prescription review is complete.</p></div>
+                  <div><h2>Need to change this order?</h2><p>You can cancel while this order is awaiting payment.</p></div>
                   <button type="button" onClick={() => setShowCancelModal(true)}>Cancel order</button>
                 </section>
               )}
+              <Link to="/orders" className="order-details__back order-details__back-button">
+                Back to Order History
+              </Link>
             </aside>
           </div>
         </div>

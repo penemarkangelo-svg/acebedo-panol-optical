@@ -9,9 +9,7 @@ import { supabase } from "../lib/supabaseClient";
 import VisionProgress, { screeningStages } from "../vision-screening/components/VisionProgress";
 import Questionnaire from "../vision-screening/components/Questionnaire";
 import EnvironmentSetup from "../vision-screening/components/EnvironmentSetup";
-import VisualAcuity from "../vision-screening/components/VisualAcuity";
-import Duochrome from "../vision-screening/components/Duochrome";
-import ClockDial from "../vision-screening/components/ClockDial";
+import ScreeningTests from "../vision-screening/components/ScreeningTests";
 import ScreeningResults from "../vision-screening/components/ScreeningResults";
 import {
   buildScreeningData,
@@ -20,8 +18,10 @@ import {
   persistCompletedScreening,
 } from "../vision-screening/utils/screeningPersistence";
 
-// Keep false for the normal screening flow; enable only during local camera tests.
-const SKIP_QUESTIONNAIRE_FOR_TESTING = false;
+// Local testing skips the questionnaire and result saving. Toggle the card step separately.
+const SKIP_QUESTIONNAIRE_FOR_TESTING = true;
+const SKIP_CARD_CALIBRATION_FOR_TESTING = false;
+const USE_MANUAL_CARD_CALIBRATION_FOR_TESTING = true;
 
 export default function VisionScreeningPage() {
   const navigate = useNavigate();
@@ -134,30 +134,7 @@ export default function VisionScreeningPage() {
    */
 
   const handleVisualAcuityComplete = (acuityResult) => {
-    /*
-     * VisualAcuity finishes its trials here.
-     *
-     * Save the result, but do not advance yet because
-     * VisualAcuity has its own result/continue step.
-     */
-    updateTestData({
-      visualAcuity: acuityResult || null,
-    });
-  };
-
-  const handleVisualAcuityContinue = (acuityResult) => {
-    /*
-     * Save the result if one was supplied.
-     */
-    if (acuityResult) {
-      updateTestData({
-        visualAcuity: acuityResult,
-      });
-    }
-
-    /*
-     * Move to Duochrome.
-     */
+    updateTestData({ visualAcuity: acuityResult });
     setCurrentStage(3);
   };
 
@@ -262,7 +239,7 @@ export default function VisionScreeningPage() {
    * ------------------------------------------------------------
    */
 
-  const wideLayoutClassName = [0, 1, 5].includes(currentStage) ? " acebedo-screening-wide" : "";
+  const wideLayoutClassName = [0, 5].includes(currentStage) ? " acebedo-screening-wide" : "";
   const isFocusedStage = currentStage > 0 && currentStage < 5;
   const layoutClassName = isFocusedStage ? " vision-screening-focused" : " pb-8 pt-3 md:pb-12 md:pt-4";
   const showProgress = progressVisibility[currentStage] ?? !isFocusedStage;
@@ -328,15 +305,22 @@ export default function VisionScreeningPage() {
 
         {isFocusedStage && (
           <div className="vision-screening-stage">
-            {currentStage === 1 && <EnvironmentSetup onComplete={handleSetupComplete} />}
-            {currentStage === 2 && (
-              <VisualAcuity
-                onComplete={handleVisualAcuityComplete}
-                onContinue={handleVisualAcuityContinue}
+            {currentStage === 1 && (
+              <EnvironmentSetup
+                onComplete={handleSetupComplete}
+                skipCardCalibration={SKIP_QUESTIONNAIRE_FOR_TESTING && SKIP_CARD_CALIBRATION_FOR_TESTING}
+                manualCardCalibration={SKIP_QUESTIONNAIRE_FOR_TESTING && USE_MANUAL_CARD_CALIBRATION_FOR_TESTING}
               />
             )}
-            {currentStage === 3 && <Duochrome onComplete={handleDuochromeComplete} />}
-            {currentStage === 4 && <ClockDial onComplete={handleClockDialComplete} />}
+            {currentStage >= 2 && (
+              <ScreeningTests
+                stage={currentStage}
+                onAcuityComplete={handleVisualAcuityComplete}
+                onDuochromeComplete={handleDuochromeComplete}
+                onClockDialComplete={handleClockDialComplete}
+                onReturnToSetup={() => setCurrentStage(1)}
+              />
+            )}
           </div>
         )}
 

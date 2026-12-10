@@ -81,7 +81,6 @@ export default function AdminProductMedia() {
       <header className="apo-dashboard-header apo-products-header">
         <div className="apo-dashboard-title-row">
           <div>
-            <p className="apo-dashboard-eyebrow">Commerce</p>
             <h1>Product media</h1>
             <p className="apo-products-subtitle">Manage catalog photos, color galleries, and AR try-on assets.</p>
           </div>

@@ -133,7 +133,6 @@ export default function AdminLensPricing() {
     <div className="apo-lens-pricing-page">
       <header className="apo-lens-pricing-header">
         <div>
-          <p className="apo-lens-pricing-eyebrow">Commerce</p>
           <h1>Lens Pricing</h1>
           <p className="apo-lens-pricing-subtitle">Manage prices for lens package and coating combinations.</p>
         </div>

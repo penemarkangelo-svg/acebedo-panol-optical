@@ -22,5 +22,9 @@ export function formatPaymentDate(value) {
 }
 
 export function getPaymentMethod(method) {
-  return { qrph: "QR Ph", gcash: "GCash" }[method] ?? method ?? "—";
+  return { qrph: "QR Ph", gcash: "GCash", paypal: "PayPal" }[method] ?? method ?? "-";
+}
+
+export function formatPaymentAmount(value) {
+  return `₱${Number(value || 0).toLocaleString("en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }

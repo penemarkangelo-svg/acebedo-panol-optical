@@ -41,7 +41,7 @@ function getOrderStatusDisplay(order) {
   return { tone: order.order_status || "pending", label: humanize(order.order_status) };
 }
 
-export default function AdminOrders() {
+export default function AdminOrders({ ordersPath = "/admin/orders" }) {
   const { id: linkedOrderId } = useParams();
   const navigate = useNavigate();
   const [orders, setOrders] = useState([]);
@@ -122,7 +122,7 @@ export default function AdminOrders() {
   const openOrder = selectedOrder || orders.find((order) => String(order.id) === linkedOrderId);
   const closeOrder = () => {
     setSelectedOrder(null);
-    if (linkedOrderId) navigate("/admin/orders", { replace: true });
+    if (linkedOrderId) navigate(ordersPath, { replace: true });
   };
 
   const filteredOrders = useMemo(() => orders.filter((order) => {
@@ -193,7 +193,6 @@ export default function AdminOrders() {
     <div className="apo-orders-page">
       <header className="apo-orders-header">
         <div>
-          <p className="apo-orders-eyebrow">Commerce</p>
           <h1>Order Management</h1>
           <p className="apo-orders-subtitle">Review orders, follow pickup or delivery progress, and check prescription review status.</p>
         </div>

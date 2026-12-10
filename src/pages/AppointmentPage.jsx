@@ -6,12 +6,27 @@ import { useAuth } from "../context/AuthContext";
 import { supabase } from "../lib/supabaseClient";
 import Header from "../components/Header";
 import Footer from "../components/Footer";
-import { APPOINTMENT_TYPE, formatAppointmentDate, formatAppointmentTime, formatMonth, formatScreeningDate, getCalendarCells, getScreeningReference, toLocalDateKey } from "../appointments/appointmentUtils";
+import { APPOINTMENT_SERVICES } from "../appointments/appointmentServices";
+import { formatAppointmentDate, formatAppointmentTime, formatMonth, formatScreeningDate, getCalendarCells, getScreeningReference, toLocalDateKey } from "../appointments/appointmentUtils";
 import "../styles/AppointmentPage.css";
 
 const today = new Date();
 const month = new Date(today.getFullYear(), today.getMonth(), 1);
 const cells = getCalendarCells(month);
+const appointmentServices = [
+  {
+    id: "consultation",
+    label: `${APPOINTMENT_SERVICES.consultation} · ₱500`,
+    description: "Includes an eye exam and consultation. You’ll receive your signed prescription after paying at Acebedo Panol Optical.",
+    icon: Eye,
+  },
+  {
+    id: "eyewear",
+    label: APPOINTMENT_SERVICES.eyewear,
+    description: "Your eye exam and consultation are free when you buy eyewear. You’ll pay for your eyewear at Acebedo Panol Optical.",
+    icon: Glasses,
+  },
+];
 
 export default function AppointmentPage() {
   const { user } = useAuth();
@@ -19,6 +34,7 @@ export default function AppointmentPage() {
   const [slots, setSlots] = useState([]);
   const [selectedDate, setSelectedDate] = useState("");
   const [selectedSlot, setSelectedSlot] = useState(null);
+  const [selectedService, setSelectedService] = useState(null);
   const [notes, setNotes] = useState("");
   const [screening, setScreening] = useState(null);
   const [includeScreening, setIncludeScreening] = useState(true);
@@ -89,9 +105,10 @@ export default function AppointmentPage() {
     return grouped;
   }, {}), [slots]);
   const selectedDateLabel = selectedDate ? formatAppointmentDate(selectedDate) : "Choose a date";
+  const ServiceIcon = selectedService?.icon;
 
   const handleBook = async () => {
-    if (!selectedSlot || !user?.id) return;
+    if (!selectedSlot || !selectedService || !user?.id || submitting) return;
     setSubmitting(true);
     setError("");
 
@@ -114,16 +131,19 @@ export default function AppointmentPage() {
       return;
     }
 
-    const { data, error: bookingError } = await supabase.rpc("book_appointment", {
+    const { data, error: bookingError } = await supabase.rpc("book_appointment_with_service", {
       p_slot_id: selectedSlot.id,
       p_customer_name: customerName,
+      p_service: selectedService.id,
       p_email: user.email || null,
       p_contact_number: user.user_metadata?.phone || null,
       p_notes: null,
     });
 
     if (bookingError) {
-      setError(bookingError.message || "This time is no longer available. Please choose another slot.");
+      setError(bookingError.code === "PGRST202"
+        ? "Online booking is temporarily unavailable. Please try again later."
+        : bookingError.message || "This time is no longer available. Please choose another slot.");
       setSubmitting(false);
       return;
     }
@@ -151,22 +171,19 @@ export default function AppointmentPage() {
 
         <section className="appointment-visit-guide" aria-labelledby="appointment-visit-guide-title">
           <h2 id="appointment-visit-guide-title">What to expect at your visit</h2>
-          <ul>
-            <li>
-              <Eye size={20} aria-hidden="true" />
-              <div>
-                <strong>Eye examination</strong>
-                <p>Have your vision checked and discuss the findings with the optometrist.</p>
+          <div aria-live="polite" aria-atomic="true">
+            {selectedService ? (
+              <div className="appointment-visit-detail">
+                <ServiceIcon size={20} aria-hidden="true" />
+                <div>
+                  <strong>{selectedService.label}</strong>
+                  <p>{selectedService.description}</p>
+                </div>
               </div>
-            </li>
-            <li>
-              <Glasses size={20} aria-hidden="true" />
-              <div>
-                <strong>Frame fitting</strong>
-                <p>Try on available frames. Clinic staff can help you find a comfortable fit.</p>
-              </div>
-            </li>
-          </ul>
+            ) : (
+              <p>Select an appointment type below to see what’s included.</p>
+            )}
+          </div>
         </section>
 
         <div className="appointment-layout">
@@ -228,7 +245,23 @@ export default function AppointmentPage() {
                     </div>
                   ) : null}
                   {selectedSlot ? <p className="appointment-selected-time">✓ &nbsp;{formatAppointmentTime(selectedSlot.start_time)} selected</p> : null}
-                  <div className="appointment-type-line"><span className="appointment-eye-dot">◉</span><span><small>Appointment type</small><strong>{APPOINTMENT_TYPE}</strong></span></div>
+                  <div className="appointment-type-options">
+                    <h3 id="appointment-type-title">Appointment type</h3>
+                    <div role="radiogroup" aria-labelledby="appointment-type-title" aria-required="true">
+                      {appointmentServices.map((service) => (
+                        <label className="appointment-type-option" key={service.id}>
+                          <input
+                            type="radio"
+                            name="appointment-service"
+                            value={service.id}
+                            checked={selectedService?.id === service.id}
+                            onChange={() => setSelectedService(service)}
+                          />
+                          {service.label}
+                        </label>
+                      ))}
+                    </div>
+                  </div>
                 </div>
               </div>
             </section>
@@ -275,13 +308,13 @@ export default function AppointmentPage() {
             <dl>
               <div><dt>Date</dt><dd>{selectedDate ? formatAppointmentDate(selectedDate) : "Select a date"}</dd></div>
               <div><dt>Time</dt><dd>{selectedSlot ? formatAppointmentTime(selectedSlot.start_time) : "Select a time"}</dd></div>
-              <div><dt>Appointment type</dt><dd>{APPOINTMENT_TYPE}</dd></div>
+              <div><dt>Appointment type</dt><dd>{selectedService?.label || "Select an appointment type"}</dd></div>
               <div><dt>Vision screening</dt><dd>{includeScreening && screening ? "Existing result will be shown" : "No result will be shown"}</dd></div>
             </dl>
             <div className="appointment-summary-divider" />
-            <p className="appointment-summary-reminder">Please check your selected date and time before confirming your appointment.</p>
+            <p className="appointment-summary-reminder">Check your appointment type, date, and time before confirming.</p>
             {error && selectedSlot ? <p className="appointment-inline-error">{error}</p> : null}
-            <button className="appointment-primary-button" type="button" onClick={handleBook} disabled={!selectedSlot || submitting}>
+            <button className="appointment-primary-button" type="button" onClick={handleBook} disabled={!selectedSlot || !selectedService || submitting}>
               {submitting ? "Booking…" : "Confirm Appointment"}
             </button>
             <Link className="appointment-summary-link" to="/appointments">View Appointments</Link>

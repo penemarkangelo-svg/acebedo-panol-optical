@@ -1,25 +1,21 @@
 import "./VisionTest.css";
 
 export default function VisionTestLayout({
-  eyebrow,
   title,
   instruction,
-  status,
   assessment,
   testSurface,
   responses,
   footer,
+  alignPanels = false,
 }) {
   return (
-    <div className="vision-test">
+    <div className={alignPanels ? "vision-test vision-test--aligned-panels" : "vision-test"}>
       <header className="vision-test__header">
         <div className="vision-test__header-main">
-          <p className="vision-test__eyebrow">{eyebrow}</p>
           <h1 className="vision-test__title">{title}</h1>
           <p className="vision-test__instruction">{instruction}</p>
         </div>
-
-        <div className="vision-test__status">{status}</div>
       </header>
 
       <div className="vision-test__header-divider" aria-hidden="true" />

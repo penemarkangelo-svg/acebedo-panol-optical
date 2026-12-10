@@ -6,6 +6,7 @@ import { Link } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { useAccountUpdates } from "../context/AccountUpdatesContext";
 import { supabase } from "../lib/supabaseClient";
+import { invokeOrderCheckout, isPaymentCheckoutUrl } from "../lib/paymentCheckout";
 import { FaEye } from "react-icons/fa";
 import AccountLoading from "../components/AccountLoading";
 import Header from "../components/Header";
@@ -71,16 +72,15 @@ export default function OrderHistoryPage({ embedded = false, checkingAccess = fa
         setPaymentRetryByOrder(Object.fromEntries(pendingOrders.map((order) => [order.id, { status: "checking" }])));
 
         const retryChecks = await Promise.all(pendingOrders.map(async (order) => {
-          const { data: paymentData, error: paymentError } = await supabase.functions.invoke("create-paymongo-checkout", {
-            body: { orderId: Number(order.id) },
-          }).catch(() => ({ data: null, error: true }));
+          const { data: paymentData, error: paymentError } = await invokeOrderCheckout({ orderId: Number(order.id) })
+            .catch(() => ({ data: null, error: true }));
           if (paymentData?.paymentWindowExpired || paymentData?.orderNotPayable) {
             return [order.id, { status: "expired" }];
           }
           if (paymentData?.alreadyPaid || paymentData?.paymentConfirmationPending) {
             return [order.id, { status: "confirming" }];
           }
-          if (paymentError || !paymentData?.checkoutUrl?.startsWith("https://checkout.paymongo.com/")) {
+          if (paymentError || !isPaymentCheckoutUrl(paymentData?.checkoutUrl)) {
             return [order.id, { status: "unavailable" }];
           }
           return [order.id, { status: "available" }];
@@ -101,14 +101,12 @@ export default function OrderHistoryPage({ embedded = false, checkingAccess = fa
 
   const handleRetryPayment = async (orderId) => {
     setRetryingOrderId(orderId);
-    const { data, error } = await supabase.functions.invoke("create-paymongo-checkout", {
-      body: { orderId: Number(orderId) },
-    });
+    const { data, error } = await invokeOrderCheckout({ orderId: Number(orderId), captureApproved: true });
     if (data?.paymentWindowExpired || data?.orderNotPayable) {
       setPaymentRetryByOrder((current) => ({ ...current, [orderId]: { status: "expired" } }));
     } else if (data?.alreadyPaid || data?.paymentConfirmationPending) {
       setPaymentRetryByOrder((current) => ({ ...current, [orderId]: { status: "confirming" } }));
-    } else if (error || !data?.checkoutUrl?.startsWith("https://checkout.paymongo.com/")) {
+    } else if (error || !isPaymentCheckoutUrl(data?.checkoutUrl)) {
       setPaymentRetryByOrder((current) => ({ ...current, [orderId]: { status: "unavailable" } }));
     } else {
       window.location.assign(data.checkoutUrl);
@@ -287,7 +285,7 @@ export default function OrderHistoryPage({ embedded = false, checkingAccess = fa
                           onClick={() => handleRetryPayment(order.id)}
                           disabled={retryingOrderId === order.id}
                         >
-                          {retryingOrderId === order.id ? "Opening QR Ph…" : "Try QR Ph again"}
+                          {retryingOrderId === order.id ? "Opening payment…" : "Resume payment"}
                         </button>
                       )}
                       {order.order_status?.toLowerCase() === "pending" && ["checking", "confirming"].includes(paymentRetryByOrder[order.id]?.status) && (
