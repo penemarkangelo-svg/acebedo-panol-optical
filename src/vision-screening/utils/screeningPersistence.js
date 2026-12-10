@@ -241,27 +241,23 @@ export async function persistCompletedScreening({ client, userId, screeningData 
     throw new Error("INCOMPLETE_SCREENING");
   }
 
-  const existingQuery = client
-    .from("vision_screening_results")
-    .select("id")
-    .eq("user_id", userId)
-    .eq("screening_data->>submissionId", screeningData.submissionId);
-  const { data: existing, error: lookupError } = await existingQuery.maybeSingle();
-  if (lookupError) throw lookupError;
-  if (existing?.id != null) return { id: existing.id, duplicate: true };
-
-  const { data, error } = await client
-    .from("vision_screening_results")
-    .insert({
-      user_id: userId,
-      screening_data: screeningData,
-      status: "completed",
-    })
-    .select("id")
-    .single();
+  // The hosted save function expects the 15 screening answers. The optional
+  // name belongs alongside the questionnaire responses.
+  const { data, error } = await client.rpc("save_completed_screening", {
+    p_screening_data: {
+      ...screeningData,
+      questionnaire: {
+        ...screeningData.questionnaire,
+        fullName: answers[fullNameQuestion.id] ?? null,
+        responses: screeningData.questionnaire.responses.filter(({ questionId }) => questionId !== fullNameQuestion.id),
+      },
+    },
+  });
 
   if (error) throw error;
-  if (data?.id == null) throw new Error("The database did not confirm the saved screening record.");
+  if (!Number.isInteger(data) || data <= 0) {
+    throw new Error("The database did not confirm the saved screening record.");
+  }
 
-  return { id: data.id, duplicate: false };
+  return { id: data };
 }

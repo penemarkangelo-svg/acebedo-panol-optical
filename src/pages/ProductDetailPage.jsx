@@ -759,8 +759,8 @@ export default function ProductDetailPage() {
                       }`}
                     >
                       {mode === "plano"
-                        ? "Plano (Zero Grade)"
-                        : "Prescription Lens"}
+                        ? "Without prescription"
+                        : "With prescription"}
                     </button>
                   ))}
                 </div>
@@ -773,11 +773,7 @@ export default function ProductDetailPage() {
               >
                 <summary>
                   <span className="pdp-lens-disclosure__heading">
-                  <span>
-                    {visionMode === "plano"
-                      ? "Lens Package (Plano)"
-                      : "Lens Package (Prescription)"}
-                  </span>
+                  <span>Lens Package</span>
                   <span className="pdp-lens-disclosure__selection">
                     {selectedPackage
                       ? `${selectedPackage.displayName} · +₱${Number(selectedPackage.price).toFixed(2)}`

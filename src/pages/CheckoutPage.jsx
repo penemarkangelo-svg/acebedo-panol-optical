@@ -5,6 +5,7 @@ import { useAuth } from "../context/AuthContext";
 import { useCart } from "../context/CartContext";
 import { supabase } from "../lib/supabaseClient";
 import { isPaymentCheckoutUrl } from "../lib/paymentCheckout";
+import { loadDeliveryAddress } from "../lib/deliveryAddress";
 import toast from "react-hot-toast";
 import Header from "../components/Header";
 import Footer from "../components/Footer";
@@ -64,6 +65,8 @@ export default function CheckoutPage() {
     savedPayment || location.state || {};
 
   const isPickup = shippingMethod === "pickup";
+  const userId = user?.id;
+  const hasSavedPayment = Boolean(savedPayment);
 
   const [contactName, setContactName] = useState(
     savedPayment?.contactName || user?.user_metadata?.full_name || "",
@@ -71,11 +74,13 @@ export default function CheckoutPage() {
   const [contactEmail, setContactEmail] = useState(savedPayment?.contactEmail || user?.email || "");
   const [phone, setPhone] = useState(savedPayment?.phone || "");
 
-  const [address, setAddress] = useState(savedPayment?.address || "");
-  const [barangay, setBarangay] = useState(savedPayment?.barangay || "");
-  const [city, setCity] = useState(savedPayment?.city || "");
-  const [province, setProvince] = useState(savedPayment?.province || "");
-  const [zip, setZip] = useState(savedPayment?.zip || "");
+  const [profileDeliveryAddress, setProfileDeliveryAddress] = useState(null);
+  const [deliveryDraft, setDeliveryDraft] = useState(null);
+  const deliveryFields = savedPayment
+    || (deliveryDraft?.userId === userId && deliveryDraft?.fields)
+    || (profileDeliveryAddress?.userId === userId && profileDeliveryAddress?.fields)
+    || {};
+  const { address = "", barangay = "", city = "", province = "", zip = "" } = deliveryFields;
 
   const [confirmCorrect, setConfirmCorrect] = useState(Boolean(savedPayment));
   const [saving, setSaving] = useState(false);
@@ -95,14 +100,26 @@ export default function CheckoutPage() {
     setContactName(savedPayment.contactName || "");
     setContactEmail(savedPayment.contactEmail || "");
     setPhone(savedPayment.phone || "");
-    setAddress(savedPayment.address || "");
-    setBarangay(savedPayment.barangay || "");
-    setCity(savedPayment.city || "");
-    setProvince(savedPayment.province || "");
-    setZip(savedPayment.zip || "");
     setConfirmCorrect(true);
     setSelectedPaymentMethod("paypal");
   }, [savedPayment]);
+
+  useEffect(() => {
+    if (!userId || isPickup || hasSavedPayment) return;
+    let active = true;
+    loadDeliveryAddress(userId).then(
+      (fields) => { if (active) setProfileDeliveryAddress({ userId, fields }); },
+      // The customer can still enter an address manually.
+      () => { if (active) setProfileDeliveryAddress(null); },
+    );
+    return () => { active = false; };
+  }, [userId, isPickup, hasSavedPayment]);
+
+  function setDeliveryField(name, value) {
+    if (savedPayment) return;
+    setDeliveryDraft({ userId, fields: { ...deliveryFields, [name]: value } });
+    setConfirmCorrect(false);
+  }
 
   useEffect(() => {
     if (!contactEmail && user?.email) setContactEmail(user.email);
@@ -557,7 +574,7 @@ export default function CheckoutPage() {
                         type="text"
                         value={address}
                         onChange={(e) =>
-                          setAddress(e.target.value)
+                          setDeliveryField("address", e.target.value)
                         }
                         onBlur={() =>
                           handleBlur("address")
@@ -589,7 +606,7 @@ export default function CheckoutPage() {
                         type="text"
                         value={barangay}
                         onChange={(e) =>
-                          setBarangay(e.target.value)
+                          setDeliveryField("barangay", e.target.value)
                         }
                         onBlur={() =>
                           handleBlur("barangay")
@@ -622,7 +639,7 @@ export default function CheckoutPage() {
                           type="text"
                           value={city}
                           onChange={(e) =>
-                            setCity(e.target.value)
+                            setDeliveryField("city", e.target.value)
                           }
                           onBlur={() =>
                             handleBlur("city")
@@ -654,7 +671,7 @@ export default function CheckoutPage() {
                           type="text"
                           value={province}
                           onChange={(e) =>
-                            setProvince(e.target.value)
+                            setDeliveryField("province", e.target.value)
                           }
                           onBlur={() =>
                             handleBlur("province")
@@ -687,7 +704,7 @@ export default function CheckoutPage() {
                         type="text"
                         value={zip}
                         onChange={(e) =>
-                          setZip(e.target.value)
+                          setDeliveryField("zip", e.target.value)
                         }
                         onBlur={() =>
                           handleBlur("zip")
@@ -946,7 +963,7 @@ export default function CheckoutPage() {
 
               {requiresPrescription && visits.length > 0 && (
                 <div className="checkout-prescription-upload">
-                  <div className="checkout-prescription-file">
+                  <div className="checkout-prescription-file checkout-prescription-file--clinic-visit">
                     <FileText size={16} aria-hidden="true" />
                     <span><strong>Eye exam completed at Acebedo</strong>{clinicVisit && ` · ${getAppointmentReference(clinicVisit)}`}</span>
                   </div>

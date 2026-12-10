@@ -1,5 +1,5 @@
 import StatusIcon from "../../components/StatusIcon";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import toast from "react-hot-toast";
 import {
@@ -21,6 +21,7 @@ import { formatAppointmentDate, formatAppointmentTime, getAppointmentReference, 
 import "../../styles/AdminAppointments.css";
 import AppointmentAvailability from "../../components/AppointmentAvailability";
 import AppointmentConsultationPayment from "./AppointmentConsultationPayment";
+import useAppointmentAutoRefresh from "../../hooks/useAppointmentAutoRefresh";
 
 const STATUS_OPTIONS = [
   ["pending", "Pending"],
@@ -296,41 +297,66 @@ export default function AdminAppointments() {
   const [dateFilter, setDateFilter] = useState("upcoming");
   const [selectedAppointment, setSelectedAppointment] = useState(null);
   const [linkedAppointment, setLinkedAppointment] = useState(null);
+  const activeRequest = useRef(null);
 
-  const loadData = useCallback(async () => {
-    setLoading(true);
-    setAvailabilityRevision((current) => current + 1);
-    setLoadError(false);
-    const today = toLocalDateKey(new Date());
-    const [appointmentsResult, slotsResult] = await Promise.all([
-      supabase
-        .from("appointments")
-        .select(APPOINTMENT_FIELDS)
-        .order("appointment_date", { ascending: true })
-        .order("appointment_time", { ascending: true }),
-      supabase
-        .from("appointment_slots")
-        .select("id, slot_date, start_time, end_time, capacity, booked_count, status")
-        .gte("slot_date", today)
-        .order("slot_date", { ascending: true })
-        .order("start_time", { ascending: true })
-        .limit(250),
-    ]);
+  const loadData = useCallback(async (background = false) => {
+    if (background && activeRequest.current) return;
+    activeRequest.current?.abort();
+    const request = new AbortController();
+    activeRequest.current = request;
 
-    if (appointmentsResult.error || slotsResult.error) {
-      console.error("Could not load appointment management data:", appointmentsResult.error || slotsResult.error);
-      setLoadError(true);
-      setAppointments([]);
-      setSlots([]);
-      setLoading(false);
-      return;
+    if (!background) {
+      setLoading(true);
+      setAvailabilityRevision((current) => current + 1);
+      setLoadError(false);
     }
-    setAppointments(appointmentsResult.data || []);
-    setSlots(slotsResult.data || []);
-    setLoading(false);
+
+    try {
+      const today = toLocalDateKey(new Date());
+      const [appointmentsResult, slotsResult] = await Promise.all([
+        supabase
+          .from("appointments")
+          .select(APPOINTMENT_FIELDS)
+          .order("appointment_date", { ascending: true })
+          .order("appointment_time", { ascending: true })
+          .abortSignal(request.signal),
+        supabase
+          .from("appointment_slots")
+          .select("id, slot_date, start_time, end_time, capacity, booked_count, status")
+          .gte("slot_date", today)
+          .order("slot_date", { ascending: true })
+          .order("start_time", { ascending: true })
+          .limit(250)
+          .abortSignal(request.signal),
+      ]);
+
+      if (request.signal.aborted) return;
+      if (appointmentsResult.error || slotsResult.error) throw appointmentsResult.error || slotsResult.error;
+      setAppointments(appointmentsResult.data || []);
+      setSlots(slotsResult.data || []);
+      setLoadError(false);
+    } catch (error) {
+      if (!request.signal.aborted && !background) {
+        console.error("Could not load appointment management data:", error);
+        setLoadError(true);
+        setAppointments([]);
+        setSlots([]);
+      }
+    } finally {
+      if (activeRequest.current === request) {
+        activeRequest.current = null;
+        if (!request.signal.aborted) setLoading(false);
+      }
+    }
   }, []);
 
-  useEffect(() => { loadData(); }, [loadData]);
+  useEffect(() => {
+    loadData();
+    return () => activeRequest.current?.abort();
+  }, [loadData]);
+
+  const refreshInBackground = useCallback(() => loadData(true), [loadData]);
+  useAppointmentAutoRefresh(refreshInBackground);
 
   useEffect(() => {
     if (!appointmentId || !/^\d+$/.test(appointmentId)) return;
@@ -403,7 +429,7 @@ export default function AdminAppointments() {
           <h1>Appointment Management</h1>
           <p className="apo-appointments-subtitle">Review patient bookings, monitor time-slot capacity, and update visit status.</p>
         </div>
-        <button className="apo-appointments-refresh" type="button" onClick={loadData} disabled={loading}>
+        <button className="apo-appointments-refresh" type="button" onClick={() => loadData()} disabled={loading}>
           {loading ? <Loader2 size={15} className="is-spinning" /> : <RotateCw size={15} />} Refresh
         </button>
       </header>

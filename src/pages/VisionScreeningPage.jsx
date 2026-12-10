@@ -19,7 +19,7 @@ import {
 } from "../vision-screening/utils/screeningPersistence";
 
 // Local testing skips the questionnaire and result saving. Toggle the card step separately.
-const SKIP_QUESTIONNAIRE_FOR_TESTING = true;
+const SKIP_QUESTIONNAIRE_FOR_TESTING = false;
 const SKIP_CARD_CALIBRATION_FOR_TESTING = false;
 const USE_MANUAL_CARD_CALIBRATION_FOR_TESTING = true;
 
@@ -356,6 +356,8 @@ export default function VisionScreeningPage() {
               acuity={testData.visualAcuity}
               duochrome={testData.duochrome}
               clockDial={testData.clockDial}
+              onBookAppointment={() => navigate("/appointments/book")}
+              bookingDisabled={saveStatus === "saving"}
             />
           </>
         )}

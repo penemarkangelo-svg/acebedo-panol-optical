@@ -39,6 +39,10 @@ function pdEstimate(landmarks) {
   return Math.round((irisCenters / irisScale) * 11.7);
 }
 
+function trackingErrorState(error) {
+  return /webgl|activeTexture/i.test(error?.message || "") ? "graphics-error" : "tracking-error";
+}
+
 export default function TryOnModal({ product, selectedColor: initialColor, onClose, onSelectLenses, previewOnly = false }) {
   const navigate = useNavigate();
   const videoRef = useRef(null);
@@ -48,6 +52,7 @@ export default function TryOnModal({ product, selectedColor: initialColor, onClo
   const lastDetectionRef = useRef(0);
   const delegateRef = useRef("CPU");
   const [forceCPU, setForceCPU] = useState(false);
+  const [cameraAttempt, setCameraAttempt] = useState(0);
   const [cameraState, setCameraState] = useState("starting");
   const [faceShape, setFaceShape] = useState(null);
   const [pd, setPd] = useState(null);
@@ -117,8 +122,11 @@ export default function TryOnModal({ product, selectedColor: initialColor, onClo
     let cancelled = false;
     let ownedStream;
     let ownedLandmarker;
+    let cameraStarted = false;
     setCameraState("starting");
     setPoints(null);
+    setFaceShape(null);
+    setPd(null);
     lastDetectionRef.current = 0;
     async function startCamera() {
       try {
@@ -128,31 +136,39 @@ export default function TryOnModal({ product, selectedColor: initialColor, onClo
         if (cancelled) { stream.getTracks().forEach((track) => track.stop()); return; }
         streamRef.current = stream;
         if (videoRef.current) { videoRef.current.srcObject = stream; await videoRef.current.play(); }
+        cameraStarted = true;
         const vision = await FilesetResolver.forVisionTasks(TRYON_WASM_URL);
         if (cancelled) return;
         const preferredDelegate = forceCPU || window.matchMedia?.("(pointer: coarse)")?.matches ? "CPU" : "GPU";
+        const createLandmarker = (delegate) => FaceLandmarker.createFromOptions(vision, {
+          // Keep MediaPipe's WebGL context on a dedicated HTML canvas.
+          canvas: document.createElement("canvas"),
+          baseOptions: { modelAssetPath: MEDIAPIPE.modelUrl, delegate },
+          runningMode: "VIDEO", numFaces: 1, outputFaceBlendshapes: false, outputFacialTransformationMatrixes: false,
+        });
         let landmarker;
         try {
-          landmarker = await FaceLandmarker.createFromOptions(vision, {
-            baseOptions: { modelAssetPath: MEDIAPIPE.modelUrl, delegate: preferredDelegate },
-            runningMode: "VIDEO", numFaces: 1, outputFaceBlendshapes: false, outputFacialTransformationMatrixes: false,
-          });
+          landmarker = await createLandmarker(preferredDelegate);
           delegateRef.current = preferredDelegate;
-        } catch {
+        } catch (error) {
           if (cancelled) return;
+          if (preferredDelegate === "CPU") throw error;
           delegateRef.current = "CPU";
-          landmarker = await FaceLandmarker.createFromOptions(vision, {
-            baseOptions: { modelAssetPath: MEDIAPIPE.modelUrl, delegate: "CPU" },
-            runningMode: "VIDEO", numFaces: 1, outputFaceBlendshapes: false, outputFacialTransformationMatrixes: false,
-          });
+          landmarker = await createLandmarker("CPU");
         }
         if (cancelled) { landmarker.close(); return; }
         ownedLandmarker = landmarker;
         landmarkerRef.current = landmarker;
         setCameraState("ready");
       } catch (error) {
-        ownedStream?.getTracks().forEach((track) => track.stop());
-        if (!cancelled) setCameraState(error?.name === "NotAllowedError" ? "denied" : "error");
+        if (cancelled) return;
+        if (cameraStarted) {
+          console.error("Try-on face tracking could not start:", error);
+          setCameraState(trackingErrorState(error));
+        } else {
+          ownedStream?.getTracks().forEach((track) => track.stop());
+          setCameraState(error?.name === "NotAllowedError" ? "denied" : "error");
+        }
       }
     }
     startCamera();
@@ -164,7 +180,7 @@ export default function TryOnModal({ product, selectedColor: initialColor, onClo
       if (landmarkerRef.current === ownedLandmarker) landmarkerRef.current = null;
       if (streamRef.current === ownedStream) streamRef.current = null;
     };
-  }, [forceCPU, inputMode]);
+  }, [cameraAttempt, forceCPU, inputMode]);
 
   useEffect(() => {
     if (inputMode !== "live" || cameraState !== "ready") return undefined;
@@ -172,22 +188,24 @@ export default function TryOnModal({ product, selectedColor: initialColor, onClo
     let lastVideoTime = -1;
     const input = document.createElement("canvas");
     const inputContext = input.getContext("2d");
+    let useVideoInput = !inputContext;
     const detect = (now) => {
       const video = videoRef.current;
       const landmarker = landmarkerRef.current;
       if (!active) return;
-      if (video && landmarker && inputContext && !video.paused && video.readyState >= 2 && video.videoWidth > 0 && video.videoHeight > 0 && video.currentTime !== lastVideoTime && now - lastDetectionRef.current > 120) {
+      if (video && landmarker && !video.paused && video.readyState >= 2 && video.videoWidth > 0 && video.videoHeight > 0 && video.currentTime !== lastVideoTime && now - lastDetectionRef.current > 120) {
         lastDetectionRef.current = now;
         lastVideoTime = video.currentTime;
         try {
-          // Bounded input reduces mobile processing and avoids direct video uploads.
-          // Preserve aspect ratio so normalized landmarks match the preview.
-          const scale = Math.min(1, 640 / Math.max(video.videoWidth, video.videoHeight));
-          const width = Math.max(1, Math.round(video.videoWidth * scale));
-          const height = Math.max(1, Math.round(video.videoHeight * scale));
-          if (input.width !== width || input.height !== height) { input.width = width; input.height = height; }
-          inputContext.drawImage(video, 0, 0, width, height);
-          const result = landmarker.detectForVideo(input, now);
+          if (!useVideoInput) {
+            // Keep inference input small without changing the preview aspect ratio.
+            const scale = Math.min(1, 640 / Math.max(video.videoWidth, video.videoHeight));
+            const width = Math.max(1, Math.round(video.videoWidth * scale));
+            const height = Math.max(1, Math.round(video.videoHeight * scale));
+            if (input.width !== width || input.height !== height) { input.width = width; input.height = height; }
+            inputContext.drawImage(video, 0, 0, width, height);
+          }
+          const result = landmarker.detectForVideo(useVideoInput ? video : input, now);
           const points = result.faceLandmarks?.[0];
           setPoints(points || null);
           if (points) {
@@ -200,8 +218,16 @@ export default function TryOnModal({ product, selectedColor: initialColor, onClo
         } catch (error) {
           console.error("Try-on face tracking failed:", error);
           setPoints(null); setFaceShape(null); setPd(null);
-          if (delegateRef.current === "GPU") setForceCPU(true);
-          else setCameraState("tracking-error");
+          const errorState = trackingErrorState(error);
+          if (delegateRef.current === "GPU") {
+            setForceCPU(true);
+          } else if (errorState !== "graphics-error" && !useVideoInput) {
+            useVideoInput = true;
+            lastVideoTime = -1;
+            animationRef.current = requestAnimationFrame(detect);
+          } else {
+            setCameraState(errorState);
+          }
           return;
         }
       }
@@ -231,7 +257,14 @@ export default function TryOnModal({ product, selectedColor: initialColor, onClo
 
   const viewDetails = () => { onClose(); navigate(`/product/${activeProduct.id}`); };
   const lensAction = () => { onClose(); onSelectLenses?.(); };
-  const cameraMessage = cameraState === "starting" ? "Starting your camera…" : cameraState === "denied" ? "Allow camera access to try on frames." : cameraState === "error" ? "Camera preview is unavailable. Check your camera and try again." : cameraState === "tracking-error" ? "Face tracking could not run. Close try-on and reopen it in Chrome or Safari." : "Center your face in the frame to see recommendations.";
+  const cameraMessage = {
+    starting: "Starting live try-on…",
+    denied: "Allow camera access to try on frames.",
+    error: "Camera preview is unavailable. Check your camera and try again.",
+    "graphics-error": "Live try-on couldn’t start your browser’s graphics (WebGL). Try a browser with WebGL enabled.",
+    "tracking-error": "Live face tracking stopped. Retry live try-on or switch to Photo Try-On.",
+  }[cameraState] || "Center your face in the frame to see recommendations.";
+  const assetMissing = overlayLookupStatus === "ready" && !overlayPath;
 
   // The preview owns one status message; startup and camera errors take priority.
   const previewMessage = cameraState !== "ready" ? cameraMessage
@@ -256,6 +289,10 @@ export default function TryOnModal({ product, selectedColor: initialColor, onClo
         <header className="tryon-panel-header"><div><p className="tryon-eyebrow">VIRTUAL TRY-ON</p><h2>{activeProduct.name}</h2><p className="tryon-price">₱{Number(activeProduct.price || 0).toLocaleString("en-PH", { minimumFractionDigits: 2 })}</p></div><button className="tryon-close" type="button" onClick={onClose} aria-label="Close try-on"><CloseIcon size={20} strokeWidth={1.8} aria-hidden="true" /></button></header>
         <div className="tryon-panel-content">
           {colors.filter((color) => Number(color.stock || 0) > 0).length > 0 && <section className="tryon-colors-section"><div className="tryon-section-heading"><h3>Frame color</h3><span>{activeColor?.color_name || "Choose a color"}</span></div><div className="tryon-color-options">{colors.filter((color) => Number(color.stock || 0) > 0).map((color) => <button key={color.id} type="button" title={color.color_name} aria-label={`Try ${color.color_name} frame`} aria-pressed={activeColor?.id === color.id} className={`tryon-color-option${activeColor?.id === color.id ? " is-selected" : ""}`} onClick={() => setActiveColor(color)}><span style={{ backgroundColor: color.color_code || "#d9d6cf" }} /></button>)}</div></section>}
+          {assetMissing && <p className="tryon-empty-note">Frame preview is unavailable for this color.</p>}
+          {inputMode === "live" && ["tracking-error", "graphics-error", "error", "denied"].includes(cameraState) && (
+            <button className="tryon-retry" type="button" onClick={() => setCameraAttempt((attempt) => attempt + 1)}>Retry live try-on</button>
+          )}
           {!previewOnly && <section className="tryon-shape-section"><div className="tryon-section-heading"><h3>Face shape &amp; frame guide</h3><span>{faceShape ? "Estimate" : "Waiting"}</span></div>
             {faceShape ? <><p className="tryon-detected-shape">Estimated face shape <strong>{faceShape.name}</strong></p><h4 className="tryon-available-heading">Available frames for {suggestedShapes}</h4>
               {catalogState === "loading" ? <p className="tryon-empty-note">Finding available frames…</p> : catalogState === "error" ? <p className="tryon-empty-note">Available frames couldn’t be loaded.</p> : recommendations.length ? <div className="tryon-recommendations">{recommendations.map((item) => {

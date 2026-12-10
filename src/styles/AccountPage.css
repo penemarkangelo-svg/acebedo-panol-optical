@@ -54,6 +54,20 @@
   justify-content: flex-end;
 }
 
+.account-address-card--editing {
+  display: block;
+}
+
+.account-address-card > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.account-address-card--editing [role="alert"] {
+  margin-bottom: 12px;
+  color: #B8242F;
+}
+
 .account-panel-card,
 .account-record-card {
   border: 0;

@@ -624,6 +624,10 @@
   overflow-wrap: anywhere;
 }
 
+.checkout-prescription-file--clinic-visit > span {
+  color: #008044;
+}
+
 .checkout-prescription-file button {
   display: grid;
   flex: 0 0 2rem;

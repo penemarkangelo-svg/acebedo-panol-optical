@@ -1,7 +1,6 @@
 import StatusIcon from "../../components/StatusIcon";
 import { useEffect, useRef, useState } from "react";
-import { Link } from "react-router-dom";
-import { ArrowUpRight, Banknote, CalendarCheck, RefreshCw, ShoppingBag, Users } from "lucide-react";
+import { Banknote, CalendarCheck, RefreshCw, ShoppingBag, Users } from "lucide-react";
 import { supabase } from "../../lib/supabaseClient";
 import { getVerifiedPayments, manilaDayKey as dayKey, ORDER_STATUS_GROUPS } from "./superAdminReportData";
 import "../../styles/SuperAdminOverview.css";
@@ -240,7 +239,7 @@ export default function SuperAdminOverview() {
       </div>
       <div className="apo-super-columns">
       <section className="apo-super-panel apo-super-recent">
-        <header><div><h2>Recent orders</h2><p>Latest orders in this period</p></div><Link to="/admin/orders">View orders <ArrowUpRight size={14} aria-hidden="true" /></Link></header>
+        <header><div><h2>Recent orders</h2><p>Latest orders in this period</p></div></header>
         {loading ? <p className="apo-super-empty" role="status">Loading recent orders.</p>
           : !data.recent ? <p className="apo-super-empty" role="status">Recent orders are unavailable.</p>
             : data.recent.length === 0 ? <p className="apo-super-empty">No orders in this period.</p> : (
@@ -249,7 +248,7 @@ export default function SuperAdminOverview() {
                   <thead><tr><th scope="col">Order</th><th scope="col">Date</th><th scope="col">Status</th><th scope="col">Total</th></tr></thead>
                   <tbody>{data.recent.map((order) => (
                     <tr key={order.id}>
-                      <th scope="row"><Link to={`/admin/orders/${order.id}`}>#APO-{order.id}</Link></th>
+                      <th scope="row">#APO-{order.id}</th>
                       <td>{dayLabel.format(new Date(order.created_at))}</td>
                       <td className="apo-super-order-status" data-order-status={order.order_status}><span><StatusIcon status={order.order_status} />{order.order_status?.replaceAll("_", " ") || "Unknown"}</span></td>
                       <td>{currency.format(order.total)}</td>

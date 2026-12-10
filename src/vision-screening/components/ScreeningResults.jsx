@@ -73,6 +73,7 @@ export default function ScreeningResults({
   onContinue,
   onRestart,
   onBookAppointment,
+  bookingDisabled = false,
 }) {
   const summary = buildSummary({
     acuity: acuity || readSessionJson(SESSION_KEYS.acuity),
@@ -175,7 +176,8 @@ export default function ScreeningResults({
 
             <button
               type="button"
-              onClick={onBookAppointment || undefined}
+              onClick={onBookAppointment}
+              disabled={bookingDisabled || !onBookAppointment}
               className="vision-results__appointment"
             >
               <CalendarIcon size={18} strokeWidth={1.8} aria-hidden="true" />

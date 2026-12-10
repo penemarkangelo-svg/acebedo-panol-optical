@@ -1,9 +1,10 @@
 import StatusIcon from "../../components/StatusIcon";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { CalendarDays, RefreshCw } from "lucide-react";
 import { formatAppointmentDate, formatAppointmentTime, getAppointmentReference, getStatusLabel } from "../../appointments/appointmentUtils";
 import { supabase } from "../../lib/supabaseClient";
+import useAppointmentAutoRefresh from "../../hooks/useAppointmentAutoRefresh";
 import "../../styles/AdminAppointments.css";
 
 const PAGE_SIZE = 25;
@@ -20,6 +21,7 @@ export default function OptometristAppointments() {
   const [result, setResult] = useState(null);
   const [page, setPage] = useState(0);
   const [revision, setRevision] = useState(0);
+  const activeRequest = useRef(null);
   const loading = result?.page !== page || result?.revision !== revision;
   const visits = result?.data || [];
   let directoryMessage = "No appointments on this page.";
@@ -27,13 +29,31 @@ export default function OptometristAppointments() {
   else if (result.error?.code === "PGRST202") directoryMessage = "Appointment directory setup is pending for this environment.";
   else if (result.error) directoryMessage = "Appointment records are unavailable. Refresh to try again.";
 
-  useEffect(() => {
-    let active = true;
-    supabase.rpc("optometrist_visit_list", { p_offset: PAGE_SIZE * page }).then(({ data, error }) => {
-      if (active) setResult({ data, error, page, revision });
-    });
-    return () => { active = false; };
+  const loadVisits = useCallback(async (background = false) => {
+    if (background && activeRequest.current) return;
+    activeRequest.current?.abort();
+    const request = new AbortController();
+    activeRequest.current = request;
+
+    try {
+      const { data, error } = await supabase.rpc("optometrist_visit_list", { p_offset: PAGE_SIZE * page })
+        .abortSignal(request.signal);
+      if (error) throw error;
+      if (!request.signal.aborted) setResult({ data, error: null, page, revision });
+    } catch (error) {
+      if (!request.signal.aborted && !background) setResult({ data: null, error, page, revision });
+    } finally {
+      if (activeRequest.current === request) activeRequest.current = null;
+    }
   }, [page, revision]);
+
+  useEffect(() => {
+    loadVisits();
+    return () => activeRequest.current?.abort();
+  }, [loadVisits]);
+
+  const refreshInBackground = useCallback(() => loadVisits(true), [loadVisits]);
+  useAppointmentAutoRefresh(refreshInBackground);
 
   return (
     <div className="apo-appointments-page apo-optometrist-appointments">

@@ -4,7 +4,6 @@ import {
   BoxIcon,
   CalendarIcon,
   CardIcon,
-  ChartIcon,
   DocumentTextIcon,
   DollarIcon,
   EyeIcon,
@@ -27,9 +26,6 @@ const navItems = [
   { name: "Vision screening", path: "/admin/screenings", icon: EyeIcon, group: "Eye care" },
 ];
 
-export default function AdminLayout({ canManageAdmins }) {
-  const links = canManageAdmins
-    ? [...navItems, { name: "Super Admin", path: "/super-admin/overview", icon: ChartIcon, group: "Workspace" }]
-    : navItems;
-  return <WorkspaceLayout name="System Admin" dashboardPath="/admin/dashboard" navItems={links} />;
+export default function AdminLayout() {
+  return <WorkspaceLayout name="System Admin" dashboardPath="/admin/dashboard" navItems={navItems} />;
 }
