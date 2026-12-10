@@ -245,7 +245,7 @@ export default function EnvironmentSetup({
 
   /* MediaPipe Face Landmarker */
   useEffect(() => {
-    if (isManualCardPhase) return;
+    if (isManualCardPhase || phase !== "face") return;
     let cancelled = false;
     async function init() {
       try {
@@ -283,7 +283,7 @@ export default function EnvironmentSetup({
         faceLandmarkerRef.current = null;
       }
     };
-  }, [isManualCardPhase]);
+  }, [isManualCardPhase, phase]);
 
   /* OpenCV */
   useEffect(() => {
