@@ -18,11 +18,11 @@ const NAV_GROUPS = [
   { heading: "My Account", links: [
     ["profile", "Profile"], ["appointments", "Appointments"], ["prescriptions", "Prescriptions"], ["orders", "Orders"], ["wishlist", "Wishlist"], ["notifications", "Notifications"],
   ] },
-  { heading: "PREFERENCES & SUPPORT", links: [["settings", "Account settings"], ["help", "Help & support"]] },
+  { heading: "SUPPORT", links: [["help", "Help & support"]] },
 ];
 
 const SECTION_TITLES = {
-  profile: "Profile", appointments: "Appointments", prescriptions: "Prescriptions", orders: "Orders", wishlist: "Wishlist", notifications: "Notifications", settings: "Account settings", help: "Help & support",
+  profile: "Profile", appointments: "Appointments", prescriptions: "Prescriptions", orders: "Orders", wishlist: "Wishlist", notifications: "Notifications", help: "Help & support",
 };
 
 function AccountUpdateBadge({ count }) {
@@ -42,7 +42,6 @@ function AccountSection({ section, user, checkingAccess, retryAccess }) {
   if (section === "notifications") return <AccountNotifications checkingAccess={checkingAccess} />;
   const messages = {
     wishlist: { title: "Wishlist coming soon", description: "You’ll be able to find your saved frames here." },
-    settings: { title: "Manage your profile", description: "Edit your contact details or change your password in Profile.", to: "/account/profile", actionLabel: "Go to Profile" },
     help: { title: "Contact the clinic", description: "Get help with a booking or an order from Acebedo Panol Optical.", to: "/#about", actionLabel: "View clinic information" },
   };
   return <>

@@ -153,14 +153,11 @@ function App() {
         <Route
           path="/admin"
           element={
-            <AdminRoute>
-              {({ canManageAdmins }) => <AdminLayout canManageAdmins={canManageAdmins} />}
-            </AdminRoute>
+            <AdminRoute><AdminLayout /></AdminRoute>
           }
         >
           <Route index element={<Navigate to="/admin/dashboard" replace />} />
           <Route path="dashboard" element={<AdminDashboard />} />
-          <Route path="staff" element={<Navigate to="/super-admin/team" replace />} />
           <Route path="products" element={<AdminProducts />} />
           <Route path="product-media" element={<AdminProductMedia />} />
           <Route path="product-media/:id" element={<AdminProductForm key="product-media" fromMedia />} />

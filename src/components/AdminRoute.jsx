@@ -61,8 +61,9 @@ export default function AdminRoute({ children, requireSuperAdmin = false }) {
   }
 
   if (requireSuperAdmin && !access.canManageAdmins) return <Navigate to="/admin/dashboard" replace />;
+  if (!requireSuperAdmin && access.canManageAdmins) return <Navigate to="/super-admin/overview" replace />;
   if (pathname === "/admin" || pathname === "/admin/") {
-    return <Navigate to={access.canManageAdmins ? "/super-admin/overview" : "/admin/dashboard"} replace />;
+    return <Navigate to="/admin/dashboard" replace />;
   }
-  return typeof children === "function" ? children(access) : children;
+  return children;
 }

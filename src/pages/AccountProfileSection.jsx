@@ -5,6 +5,7 @@ import { Link } from "react-router-dom";
 import toast from "react-hot-toast";
 import { supabase } from "../lib/supabaseClient";
 import { AccountSkeleton } from "../components/AccountLoading";
+import AccountDeliveryAddress from "./AccountDeliveryAddress";
 
 const splitName = (value = "") => {
   const [first_name = "", ...rest] = value.trim().split(/\s+/);
@@ -24,36 +25,6 @@ function ProfileField({ title, loading, skeletonWidth, ...inputProps }) {
   );
 }
 
-function SecurityCard({ disabled }) {
-  const [open, setOpen] = useState(false);
-  const [currentPassword, setCurrentPassword] = useState("");
-  const [newPassword, setNewPassword] = useState("");
-  const [confirmPassword, setConfirmPassword] = useState("");
-  const [saving, setSaving] = useState(false);
-  const savePassword = async (event) => {
-    event.preventDefault();
-    if (!currentPassword || newPassword.length < 8) return toast.error("Enter your current password and a new password with at least 8 characters.");
-    if (newPassword !== confirmPassword) return toast.error("The new passwords do not match.");
-    setSaving(true);
-    const { error } = await supabase.auth.updateUser({ password: newPassword, current_password: currentPassword });
-    if (error) toast.error(error.message || "Unable to change your password.");
-    else {
-      toast.success("Password changed.");
-      setCurrentPassword(""); setNewPassword(""); setConfirmPassword(""); setOpen(false);
-    }
-    setSaving(false);
-  };
-  return <section className="account-panel-card account-profile-subcard">
-    <div className="account-subcard-heading"><div><h2>Security</h2><p>Keep your account protected.</p></div></div>
-    {!open ? <div className="account-security-row"><div><small>Password</small><span>••••••••</span></div><button type="button" className="account-text-action" disabled={disabled} onClick={() => setOpen(true)}>Change password →</button></div> : <form className="account-password-form" onSubmit={savePassword}>
-      <label>Current password<input type="password" value={currentPassword} onChange={(event) => setCurrentPassword(event.target.value)} autoComplete="current-password" required /></label>
-      <label>New password<input type="password" value={newPassword} onChange={(event) => setNewPassword(event.target.value)} autoComplete="new-password" minLength={8} required /></label>
-      <label>Confirm new password<input type="password" value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} autoComplete="new-password" minLength={8} required /></label>
-      <div className="account-form-actions"><button type="button" className="account-secondary-action" onClick={() => setOpen(false)}>Cancel</button><button type="submit" className="account-save-button" disabled={saving}>{saving ? "Saving…" : "Update password"}</button></div>
-    </form>}
-  </section>;
-}
-
 function OpticalRecordsCard({ recordCount, loading }) {
   return <section className="account-panel-card account-profile-subcard">
     <div className="account-subcard-heading"><div><h2>Optical records</h2><p>Your saved prescriptions, together in one place.</p></div></div>
@@ -69,6 +40,7 @@ export default function AccountProfileSection({ user }) {
   const [retry, setRetry] = useState(0);
   const [saving, setSaving] = useState(false);
   const [recordCount, setRecordCount] = useState(0);
+  const [profileExists, setProfileExists] = useState(false);
   const profileLoading = !user || profileStatus === "loading";
 
   useEffect(() => {
@@ -85,6 +57,7 @@ export default function AccountProfileSection({ user }) {
         return;
       }
       const profile = profileResult.value.data;
+      setProfileExists(Boolean(profile));
       if (profile) setForm({ first_name: profile.first_name || "", last_name: profile.last_name || "", phone_number: profile.phone_number || "" });
       const count = recordsResult.status === "fulfilled" && !recordsResult.value.error ? recordsResult.value.count : null;
       setRecordCount(count);
@@ -102,14 +75,27 @@ export default function AccountProfileSection({ user }) {
     if (profileStatus !== "ready" || !user || saving) return;
     if (!form.first_name.trim() || !form.last_name.trim()) return toast.error("Enter your first and last name.");
     setSaving(true);
-    const { data: savedProfile, error } = await supabase.from("customer_profiles").update({
+    const fields = {
       first_name: form.first_name.trim(), last_name: form.last_name.trim(), phone_number: form.phone_number.trim() || null,
-    }).eq("user_id", user.id).select("user_id").maybeSingle();
+    };
+    if (!profileExists) {
+      const { error: profileError } = await supabase.rpc("ensure_customer_profile", {
+        p_first_name: fields.first_name, p_last_name: fields.last_name, p_phone_number: fields.phone_number,
+      });
+      if (profileError) {
+        toast.error("Could not set up your customer profile. Try again.");
+        setSaving(false);
+        return;
+      }
+    }
+    const { data: savedProfile, error } = await supabase.from("customer_profiles").update(fields)
+      .eq("user_id", user.id).select("user_id").maybeSingle();
     if (error || !savedProfile) {
       toast.error(error?.message || "Your customer profile isn’t ready to update yet.");
       setSaving(false);
       return;
     }
+    setProfileExists(true);
     const { error: authError } = await supabase.auth.updateUser({ data: { ...user.user_metadata, full_name: fullName } });
     if (authError) toast.error("Profile saved, but the account display name could not be refreshed.");
     else toast.success("Profile details saved.");
@@ -132,8 +118,14 @@ export default function AccountProfileSection({ user }) {
           </div>
           <div className="account-profile-form-footer"><button type="submit" className="account-save-button" disabled={saving || profileLoading}>{saving ? "Saving…" : "Save changes"}</button></div>
         </form>
-        <div className="account-profile-card-grid"><SecurityCard disabled={!user} /><OpticalRecordsCard recordCount={recordCount} loading={profileLoading} /></div>
-        <section className="account-panel-card account-address-card"><div><h2>Delivery address</h2><p>Add an address to make frame and lens checkout faster.</p><span>No saved delivery address</span></div><button type="button" className="account-secondary-action" disabled title="Address saving is not available yet">Add address +</button></section>
+        <OpticalRecordsCard recordCount={recordCount} loading={profileLoading} />
+        {profileLoading || profileExists ? (
+          <AccountDeliveryAddress key={user?.id} userId={profileLoading ? undefined : user?.id} />
+        ) : (
+          <section className="account-panel-card account-address-card">
+            <div><h2>Delivery address</h2><p>Save your first and last name above to add a delivery address.</p></div>
+          </section>
+        )}
       </div>
     )}
   </>;

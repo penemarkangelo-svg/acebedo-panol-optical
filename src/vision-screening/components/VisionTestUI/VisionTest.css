@@ -1528,6 +1528,11 @@ html:has(.vision-screening-stage) {
   cursor: pointer;
 }
 
+.vision-results__appointment:disabled {
+  opacity: .65;
+  cursor: not-allowed;
+}
+
 
 .vision-results__disclaimer {
   margin-top: 32px;

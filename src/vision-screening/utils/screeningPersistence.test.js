@@ -70,40 +70,22 @@ function buildValidPayload(overrides = {}) {
   });
 }
 
-function createMockClient({ insertError = null } = {}) {
+function createMockClient({ saveError = null } = {}) {
   const rows = [];
-  let insertCount = 0;
+  let saveCount = 0;
 
   return {
     rows,
-    get insertCount() { return insertCount; },
-    from(table) {
-      assert.equal(table, "vision_screening_results");
-      let filters = {};
-      let insertRecord = null;
-      const query = {
-        select() { return query; },
-        eq(column, value) { filters[column] = value; return query; },
-        async maybeSingle() {
-          const found = rows.find((row) =>
-            row.user_id === filters.user_id &&
-            row.screening_data.submissionId === filters["screening_data->>submissionId"]
-          );
-          return { data: found ? { id: found.id } : null, error: null };
-        },
-        insert(record) {
-          insertCount += 1;
-          insertRecord = record;
-          return query;
-        },
-        async single() {
-          if (insertError) return { data: null, error: insertError };
-          const row = { id: rows.length + 1, ...insertRecord };
-          rows.push(row);
-          return { data: { id: row.id }, error: null };
-        },
-      };
-      return query;
+    get saveCount() { return saveCount; },
+    async rpc(name, { p_screening_data: payload }) {
+      assert.equal(name, "save_completed_screening");
+      saveCount += 1;
+      if (saveError) return { data: null, error: saveError };
+      const existing = rows.find((row) => row.payload.submissionId === payload.submissionId);
+      if (existing) return { data: existing.id, error: null };
+      const row = { id: rows.length + 1, payload };
+      rows.push(row);
+      return { data: row.id, error: null };
     },
   };
 }
@@ -143,7 +125,7 @@ test("rejects incomplete questionnaire or tests before persistence", async () =>
     persistCompletedScreening({ client, userId: "user-1", screeningData: incompletePayload }),
     /INCOMPLETE_SCREENING/
   );
-  assert.equal(client.insertCount, 0);
+  assert.equal(client.saveCount, 0);
   assert.equal(client.rows.length, 0);
 
   const missingEyePayload = buildValidPayload();
@@ -155,25 +137,28 @@ test("rejects incomplete questionnaire or tests before persistence", async () =>
     persistCompletedScreening({ client, userId: "user-1", screeningData: missingEyePayload }),
     /INCOMPLETE_SCREENING/
   );
-  assert.equal(client.insertCount, 0);
+  assert.equal(client.saveCount, 0);
 });
 
-test("inserts once and treats a repeated submission ID as already saved", async () => {
+test("uses the hosted save contract and returns the same ID when the RPC reports a repeat", async () => {
   const client = createMockClient();
   const screeningData = buildValidPayload();
 
   const first = await persistCompletedScreening({ client, userId: "user-1", screeningData });
   const second = await persistCompletedScreening({ client, userId: "user-1", screeningData });
 
-  assert.deepEqual(first, { id: 1, duplicate: false });
-  assert.deepEqual(second, { id: 1, duplicate: true });
-  assert.equal(client.insertCount, 1);
+  assert.deepEqual(first, { id: 1 });
+  assert.deepEqual(second, { id: 1 });
+  assert.equal(client.saveCount, 2);
   assert.equal(client.rows.length, 1);
-  assert.equal(client.rows[0].status, "completed");
-  assert.equal(client.rows[0].user_id, "user-1");
+  assert.equal(client.rows[0].payload.questionnaire.fullName, "Sample Customer");
+  assert.deepEqual(
+    client.rows[0].payload.questionnaire.responses.map(({ questionId }) => questionId),
+    screeningQuestions.filter(({ id }) => id !== "fullName").map(({ id }) => id),
+  );
 });
 
-test("requires an authenticated user and propagates database insert errors", async () => {
+test("requires an authenticated user and propagates screening save errors", async () => {
   const screeningData = buildValidPayload();
   const client = createMockClient();
 
@@ -181,13 +166,13 @@ test("requires an authenticated user and propagates database insert errors", asy
     persistCompletedScreening({ client, userId: null, screeningData }),
     /AUTH_REQUIRED/
   );
-  assert.equal(client.insertCount, 0);
+  assert.equal(client.saveCount, 0);
 
-  const failingClient = createMockClient({ insertError: new Error("database unavailable") });
+  const failingClient = createMockClient({ saveError: new Error("database unavailable") });
   await assert.rejects(
     persistCompletedScreening({ client: failingClient, userId: "user-1", screeningData }),
     /database unavailable/
   );
-  assert.equal(failingClient.insertCount, 1);
+  assert.equal(failingClient.saveCount, 1);
   assert.equal(failingClient.rows.length, 0);
 });

@@ -116,7 +116,7 @@ export default function AppointmentConfirmationPage() {
     confirmed: ["Booking successful", "Your appointment is confirmed."],
     pending: ["Booking received", "Your appointment request is received."],
     completed: ["Visit complete", "Your appointment is complete."],
-    cancelled: ["Appointment cancelled", "This appointment has been cancelled."],
+    cancelled: [null, "This appointment has been cancelled."],
     no_show: ["Appointment status", "This visit was marked as a no-show."],
   }[appointment.status] || ["Appointment details", "Your appointment details are below."];
   const dateText = formatAppointmentDate(appointment.appointment_date);
@@ -129,7 +129,7 @@ export default function AppointmentConfirmationPage() {
         <section className="appointment-success-heading">
           <span className="appointment-success-icon" aria-hidden="true">✓</span>
           <div>
-            <p className="appointment-eyebrow">{confirmationCopy[0]}</p>
+            {confirmationCopy[0] && <p className="appointment-eyebrow">{confirmationCopy[0]}</p>}
             <h1>{confirmationCopy[1]}</h1>
             <p>You can find this visit in Appointments.</p>
           </div>
