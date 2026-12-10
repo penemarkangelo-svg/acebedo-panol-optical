@@ -1,5 +1,9 @@
 import { usesVariantStock } from "./productTypes";
 
+export function getAvailableStock(item) {
+  return Math.max(0, Number(item.stock || 0) - Number(item.reserved_stock || 0));
+}
+
 export function getInventoryRows(products) {
   return products.flatMap((product) => {
     const colors = product.product_colors || [];
@@ -7,7 +11,7 @@ export function getInventoryRows(products) {
       return colors.map((color) => {
         const onHand = Number(color.stock || 0);
         const reserved = Number(color.reserved_stock || 0);
-        const available = Math.max(0, onHand - reserved);
+        const available = getAvailableStock(color);
         const ownThreshold = color.low_stock_threshold;
         const threshold = ownThreshold ?? product.low_stock_threshold;
         return {
@@ -30,7 +34,7 @@ export function getInventoryRows(products) {
 
     const onHand = Number(product.stock || 0);
     const reserved = Number(product.reserved_stock || 0);
-    const available = Math.max(0, onHand - reserved);
+    const available = getAvailableStock(product);
     const threshold = product.low_stock_threshold;
     return [{
       id: `product-${product.id}`,

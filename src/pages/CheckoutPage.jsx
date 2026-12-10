@@ -3,6 +3,8 @@ import { Link, useLocation, useNavigate } from "react-router-dom";
 import { FileText, Upload, X } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import { useCart } from "../context/CartContext";
+import { useCartStock } from "../hooks/useCartStock";
+import { cartExceedsStock, cartItemStockKey, cartStockMessage, getCartStockTotals } from "../utils/cartStock";
 import { supabase } from "../lib/supabaseClient";
 import { isPaymentCheckoutUrl } from "../lib/paymentCheckout";
 import { loadDeliveryAddress } from "../lib/deliveryAddress";
@@ -151,6 +153,10 @@ export default function CheckoutPage() {
   };
 
   const selectedItems = savedPayment?.items || cartItems;
+  const { status: stockStatus, limits, refresh: refreshStock } = useCartStock(cartItems, !hasSavedPayment);
+  const stockTotals = getCartStockTotals(cartItems);
+  const overStock = stockStatus === "ready" && cartExceedsStock(stockTotals, limits);
+  const checkoutBlockedByStock = stockStatus !== "ready" || overStock;
   const requiresPrescription = !savedPayment && selectedItems.some(({ selectedOptions }) => (
     selectedOptions?.visionMode === "Prescription Lens"
     || (selectedOptions?.lensType && (selectedOptions.lensType !== "sv" || selectedOptions.visionMode !== "Plano"))
@@ -204,6 +210,7 @@ export default function CheckoutPage() {
       navigate(`/order-status/${savedPayment.orderId}?payment=interrupted`);
       return;
     }
+    if (checkoutBlockedByStock) return;
     if (!isFormValid()) {
       toast.error(
         "Please fill in all required fields, choose PayPal, and confirm the details.",
@@ -251,6 +258,9 @@ export default function CheckoutPage() {
     setPrescriptionError("");
 
     try {
+      const currentLimits = await refreshStock();
+      if (!currentLimits || cartExceedsStock(stockTotals, currentLimits)) return;
+
       const deliveryAddress = isPickup
         ? null
         : `${address}, ${barangay}, ${city}, ${province} ${zip}`;
@@ -309,6 +319,10 @@ export default function CheckoutPage() {
           state: { checkoutError: responseBody.error },
         });
         return;
+      }
+      if (responseBody?.error === "Could not reserve your cart items.") {
+        const currentLimits = await refreshStock();
+        if (currentLimits && cartExceedsStock(stockTotals, currentLimits)) return;
       }
       if (error) throw new Error(responseBody?.error || error.message);
       if (data?.alreadyPaid && data?.orderId) {
@@ -795,6 +809,9 @@ export default function CheckoutPage() {
                 {selectedItems.map((item, idx) => {
                   const selectedOptions =
                     item.selectedOptions || {};
+                  const stockKey = cartItemStockKey(item);
+                  const available = limits?.get(stockKey) ?? 0;
+                  const exceedsStock = !savedPayment && stockStatus === "ready" && stockTotals.get(stockKey) > available;
 
                   const coatings =
                     selectedOptions.coatings || [];
@@ -829,6 +846,7 @@ export default function CheckoutPage() {
                           <p>
                             Qty: {item.quantity}
                           </p>
+                          {exceedsStock && <p className="checkout-error">{cartStockMessage(available)}</p>}
 
                           {selectedOptions.color && (
                             <p>
@@ -1056,7 +1074,7 @@ export default function CheckoutPage() {
                 type="button"
                 onClick={handlePlaceOrder}
                 disabled={
-                  saving || (!savedPayment && (isSyncing || !isFormValid()))
+                  saving || (!savedPayment && (isSyncing || checkoutBlockedByStock || !isFormValid()))
                 }
                 aria-describedby={!savedPayment ? "paypal-checkout-note" : undefined}
                 className="checkout-place-order"
@@ -1067,7 +1085,12 @@ export default function CheckoutPage() {
               </button>
 
               {savedPayment && <p className="checkout-order-hint">Your order is saved. View its payment status on the order page.</p>}
-              {!savedPayment && !isFormValid() && !saving && (
+              {!savedPayment && overStock && (
+                <p className="checkout-error" role="alert">Some items exceed available stock. Go back to your cart to adjust the quantity.</p>
+              )}
+              {!savedPayment && stockStatus === "loading" && <p className="checkout-order-hint" role="status">Checking stock…</p>}
+              {!savedPayment && stockStatus === "error" && <p className="checkout-error" role="alert">Couldn’t check stock. Reload checkout to try again.</p>}
+              {!savedPayment && !checkoutBlockedByStock && !isFormValid() && !saving && (
                 <p className="checkout-order-hint">
                   Complete the required contact and fulfillment details, then confirm above.
                 </p>

@@ -10,6 +10,7 @@ import {
 import { supabase } from "../lib/supabaseClient";
 import { useAuth } from "./AuthContext";
 import { getProductCategory } from "../utils/productTypes";
+import { cartItemStockKey, cartStockKey, getCartStockTotals } from "../utils/cartStock";
 
 const CartContext = createContext();
 
@@ -130,6 +131,7 @@ export const CartProvider = ({ children }) => {
         unit_price,
         extras,
         product_colors:product_colors!cart_items_product_color_id_fkey (
+          color_name,
           product_color_images (sort_order, is_primary,
             product_images!product_color_images_image_product_fkey (image_url))
         ),
@@ -158,6 +160,7 @@ export const CartProvider = ({ children }) => {
         lensType: item.lens_type_id || null,
         coatingId: item.coating_id || null,
         ...(item.extras || {}),
+        color: item.product_colors?.color_name || item.extras?.color || null,
       };
 
       const images = [...(product.product_images || [])].sort(
@@ -361,9 +364,12 @@ export const CartProvider = ({ children }) => {
   // ----- Cart operations -----
 
   const addToCart = useCallback(
-    (product, quantity = 1, selectedOptions = {}) => {
+    (product, quantity, selectedOptions, availableStock) => {
       setCartItems((previous) => {
         const incomingOptions = { ...selectedOptions };
+        const stockKey = cartStockKey(product.id, incomingOptions.productColorId);
+        const inCart = getCartStockTotals(previous).get(stockKey) || 0;
+        if (!Number.isSafeInteger(quantity) || quantity < 1 || inCart + quantity > availableStock) return previous;
 
         const existingIndex = previous.findIndex(
           (item) =>
@@ -412,21 +418,24 @@ export const CartProvider = ({ children }) => {
   }, []);
 
   const updateQuantity = useCallback(
-    (index, newQuantity) => {
-      if (newQuantity < 1) {
-        removeFromCart(index);
-        return;
-      }
+    (index, delta, availableStock) => {
+      setCartItems((previous) => {
+        const item = previous[index];
+        if (!item) return previous;
+        const newQuantity = item.quantity + delta;
+        if (newQuantity < 1) return previous.filter((_, itemIndex) => itemIndex !== index);
+        if (delta > 0 && getCartStockTotals(previous).get(cartItemStockKey(item)) + delta > availableStock) {
+          return previous;
+        }
 
-      setCartItems((previous) =>
-        previous.map((item, itemIndex) =>
+        return previous.map((item, itemIndex) =>
           itemIndex === index
             ? { ...item, quantity: newQuantity }
             : item
-        )
-      );
+        );
+      });
     },
-    [removeFromCart]
+    []
   );
 
   const clearCart = useCallback(async () => {

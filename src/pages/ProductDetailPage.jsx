@@ -13,9 +13,11 @@ import TryOnModal from "../components/TryOnModal";
 import { getProductCategory, isEyewearType, requiresLensPackage } from "../utils/productTypes";
 import "../styles/ProductDetail.css";
 import { getProductLabels } from "../utils/productLabels";
+import { getAvailableStock } from "../utils/productInventory";
+import { cartStockKey, getCartStockTotals } from "../utils/cartStock";
 
 export default function ProductDetailPage() {
-  const { addToCart } = useCart();
+  const { addToCart, cartItems, loading: cartLoading } = useCart();
   const { id } = useParams();
   const navigate = useNavigate();
 
@@ -50,7 +52,7 @@ export default function ProductDetailPage() {
           frame_shape:frame_attributes!products_frame_shape_id_fkey (name),
           frame_material:frame_attributes!products_frame_material_id_fkey (name),
           product_images (id, image_url, is_primary, sort_order),
-          product_colors (id, color_name, color_code, image_id, sort_order, stock,
+          product_colors (id, color_name, color_code, image_id, sort_order, stock, reserved_stock,
             product_color_images (product_image_id, sort_order, is_primary,
               product_images!product_color_images_image_product_fkey (id, image_url, sort_order)))
         `)
@@ -99,7 +101,7 @@ export default function ProductDetailPage() {
         const primary = images.find((img) => img.is_primary);
         const firstColor =
           colorsWithImages.find(
-            (color) => Number(color.stock || 0) > 0
+            (color) => getAvailableStock(color) > 0
           ) || colorsWithImages[0] || null;
 
         const fallbackImage =
@@ -307,18 +309,22 @@ export default function ProductDetailPage() {
 
   if (!product) return null;
 
+  const stock = getAvailableStock(selectedColor || product);
+  const stockKey = cartStockKey(product.id, selectedColor?.id);
+  const inCart = getCartStockTotals(cartItems).get(stockKey) || 0;
+  const remainingStock = Math.max(0, stock - inCart);
+  const stockValidationMessage = inCart > 0 && quantity > remainingStock
+    ? `${inCart} already in your cart. ${remainingStock} more available.`
+    : "";
+
   const isAddToCartEnabled = () => {
+    if (cartLoading || quantity > remainingStock) return false;
     if (!isEyewearType(product.category || product.type)) {
-      return (
-        Number(product.stock) > 0 &&
-        quantity <= Number(product.stock)
-      );
+      return true;
     }
 
     if (!selectedColor) return false;
     if (requiresLensPackage(product.category || product.type) && !selectedPackageId) return false;
-    if (quantity > Number(selectedColor.stock || 0)) return false;
-
     return true;
   };
 
@@ -326,8 +332,9 @@ export default function ProductDetailPage() {
     if (!selectedColor) return "Please select a frame color.";
     if (requiresLensPackage(product.category || product.type) && !selectedPackageId) return "Please select a lens package.";
 
-    if (quantity > Number(selectedColor.stock || 0)) {
-      return `Only ${selectedColor.stock} available for this color.`;
+    if (stockValidationMessage) return stockValidationMessage;
+    if (quantity > stock) {
+      return `Only ${stock} available for this color.`;
     }
 
     return "";
@@ -337,11 +344,6 @@ export default function ProductDetailPage() {
     if (!isAddToCartEnabled()) return;
 
     if (!isEyewearType(product.category || product.type)) {
-      if (quantity > Number(product.stock || 0)) {
-        toast.error(`Only ${product.stock} available.`);
-        return;
-      }
-
       addToCart(
         {
           id: product.id,
@@ -354,7 +356,8 @@ export default function ProductDetailPage() {
           type: product.category || getProductCategory(product),
         },
         quantity,
-        { type: product.category || getProductCategory(product) }
+        { type: product.category || getProductCategory(product) },
+        stock
       );
 
       toast.success("Added to cart!");
@@ -367,11 +370,6 @@ export default function ProductDetailPage() {
 
     if (requiresLensPackage(product.category || product.type) && !chosenPackage) {
       toast.error("Please select a valid lens package.");
-      return;
-    }
-
-    if (quantity > Number(selectedColor.stock || 0)) {
-      toast.error("Not enough stock for this color.");
       return;
     }
 
@@ -404,15 +402,12 @@ export default function ProductDetailPage() {
         type: product.category || getProductCategory(product),
       },
       quantity,
-      config
+      config,
+      stock
     );
 
     toast.success("Added to cart!");
   };
-
-  const stock = selectedColor
-    ? Number(selectedColor.stock || 0)
-    : Number(product.stock || 0);
 
   const selectedPackage = selectedPackageId
     ? availablePackages.find((pkg) => pkg.id === selectedPackageId)
@@ -424,7 +419,7 @@ export default function ProductDetailPage() {
   const visibleSuggestedProducts = suggestedProducts.slice(suggestionStart, suggestionStart + 3);
 
   const handleColorToggle = (color) => {
-    if (Number(color.stock || 0) <= 0) return;
+    if (getAvailableStock(color) <= 0) return;
 
     const fallbackImage =
       product.product_images?.find((image) => image.is_primary)?.image_url ||
@@ -457,7 +452,7 @@ export default function ProductDetailPage() {
   };
 
   if (!isEyewearType(product.category || product.type)) {
-    const accessoryStock = Number(product.stock || 0);
+    const accessoryStock = stock;
     const isEyedrops = (product.category || product.type) === "eyedrops";
     const categoryLabel = isEyedrops ? "Eyedrops" : "Accessories";
 
@@ -514,12 +509,13 @@ export default function ProductDetailPage() {
                     <div className="pdp-quantity__control" aria-label="Quantity">
                       <button type="button" onClick={() => setQuantity((current) => Math.max(1, current - 1))} disabled={quantity <= 1} aria-label="Decrease quantity">−</button>
                       <span aria-live="polite">{quantity}</span>
-                      <button type="button" onClick={() => setQuantity((current) => Math.min(accessoryStock, current + 1))} disabled={quantity >= accessoryStock} aria-label="Increase quantity">+</button>
+                      <button type="button" onClick={() => setQuantity((current) => Math.min(remainingStock, current + 1))} disabled={quantity >= remainingStock} aria-label="Increase quantity">+</button>
                     </div>
                   </div>
-                  <button type="button" onClick={handleAddToCart} disabled={!accessoryStock || quantity > accessoryStock} className={`pdp-add-button ${accessoryStock > 0 && quantity <= accessoryStock ? "pdp-add-button--enabled" : "pdp-add-button--disabled"}`}>
+                  <button type="button" onClick={handleAddToCart} disabled={!isAddToCartEnabled()} className={`pdp-add-button ${isAddToCartEnabled() ? "pdp-add-button--enabled" : "pdp-add-button--disabled"}`}>
                     Add to bag
                   </button>
+                  {stockValidationMessage && <p className="pdp-validation">{stockValidationMessage}</p>}
                   <p className="pdp-care-checkout-note">Shipping cost is calculated at checkout.</p>
                 </div>
 
@@ -708,7 +704,7 @@ export default function ProductDetailPage() {
                 <div className="pdp-color-list" aria-label="Frame colors">
                   {product.product_colors?.map((color) => {
                     const isSelected = selectedColor?.id === color.id;
-                    const outOfStock = Number(color.stock || 0) <= 0;
+                    const outOfStock = getAvailableStock(color) <= 0;
 
                     return (
                       <button
@@ -882,13 +878,13 @@ export default function ProductDetailPage() {
                         onClick={() =>
                           setQuantity((current) =>
                             Math.min(
-                              Math.min(stock, 99),
+                              Math.min(remainingStock, 99),
                               current + 1
                             )
                           )
                         }
                         disabled={
-                          quantity >= Math.min(stock, 99)
+                          quantity >= Math.min(remainingStock, 99)
                         }
                         aria-label="Increase quantity"
                       >

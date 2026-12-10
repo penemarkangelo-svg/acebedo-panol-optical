@@ -5,10 +5,15 @@ import { FiTrash2 } from "react-icons/fi";
 import Header from "../components/Header";
 import Footer from "../components/Footer";
 import { useCart } from "../context/CartContext";
+import { useCartStock } from "../hooks/useCartStock";
+import { cartExceedsStock, cartItemStockKey, cartStockMessage, getCartStockTotals } from "../utils/cartStock";
 import "../styles/cart.css";
 
 export default function CartPage() {
   const { cartItems, updateQuantity, removeFromCart, isSyncing } = useCart();
+  const { status: stockStatus, limits } = useCartStock(cartItems);
+  const stockTotals = getCartStockTotals(cartItems);
+  const overStock = stockStatus === "ready" && cartExceedsStock(stockTotals, limits);
   const navigate = useNavigate();
 
   const [shippingMethod, setShippingMethod] = useState("pickup");
@@ -31,7 +36,10 @@ export default function CartPage() {
       removeFromCart(index);
       toast.success("Item removed.");
     } else {
-      updateQuantity(index, newQty);
+      const key = cartItemStockKey(cartItems[index]);
+      const available = limits?.get(key) ?? 0;
+      if (delta > 0 && (stockStatus !== "ready" || stockTotals.get(key) >= available)) return;
+      updateQuantity(index, delta, available);
     }
   };
 
@@ -45,6 +53,7 @@ export default function CartPage() {
       toast.error("Your cart is empty.");
       return;
     }
+    if (stockStatus !== "ready" || overStock) return;
 
     navigate("/checkout", {
       state: {
@@ -114,6 +123,9 @@ export default function CartPage() {
           <div className="cart-items">
             {cartItems.map((item, idx) => {
               const selectedOptions = item.selectedOptions || {};
+              const stockKey = cartItemStockKey(item);
+              const available = limits?.get(stockKey) ?? 0;
+              const atStockLimit = stockStatus === "ready" && stockTotals.get(stockKey) >= available;
               const coatings = selectedOptions.coatings || [];
               const lensPackage = selectedOptions.lensPackage || null;
 
@@ -196,6 +208,7 @@ export default function CartPage() {
                           ))}
                         </div>
                       )}
+                      {atStockLimit && <p className="cart-product__meta">{cartStockMessage(available)}</p>}
                     </div>
                   </div>
 
@@ -248,7 +261,7 @@ export default function CartPage() {
                       <button
                         type="button"
                         onClick={() => handleQuantityChange(idx, 1)}
-                        disabled={isSyncing}
+                        disabled={isSyncing || stockStatus !== "ready" || atStockLimit}
                         aria-label={`Increase quantity of ${item.name}`}
                         className="cart-quantity__button"
                       >
@@ -387,11 +400,13 @@ export default function CartPage() {
               <button
                 type="button"
                 onClick={handleCheckout}
-                disabled={isSyncing}
+                disabled={isSyncing || stockStatus !== "ready" || overStock}
                 className="cart-button cart-button--checkout"
               >
-                {isSyncing ? "Saving Changes..." : "Checkout"}
+                {isSyncing ? "Saving Changes..." : stockStatus === "loading" ? "Checking stock..." : "Checkout"}
               </button>
+              {overStock && <p className="cart-product__meta" role="alert">Reduce the quantity or remove unavailable items to check out.</p>}
+              {stockStatus === "error" && <p className="cart-product__meta" role="alert">Couldn’t check stock. Reload the cart to try again.</p>}
 
               <Link to="/shop" className="cart-continue-shopping">
                 Continue Shopping
