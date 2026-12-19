@@ -6,14 +6,24 @@ export default function Questionnaire({
   data = {},
   updateData,
   onComplete,
+  shortMode = false,
 }) {
   const [answers, setAnswers] = useState(data);
   const [currentQuestion, setCurrentQuestion] = useState(0);
   const [hasAttemptedContinue, setHasAttemptedContinue] =
     useState(false);
 
+  const shortQuestionIds = new Set([
+    "age",
+    "visionConcern",
+    "distanceVision",
+    "nearVision",
+    "screeningAcknowledgment",
+  ]);
+
   const visibleQuestions = screeningQuestions.filter((item) => {
     if (item === fullNameQuestion) return false;
+    if (shortMode && !shortQuestionIds.has(item.id)) return false;
 
     if (item.id === "eyeConditionDetails") {
       return answers.eyeCondition === "Yes";

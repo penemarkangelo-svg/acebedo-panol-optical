@@ -245,7 +245,7 @@ export default function EnvironmentSetup({
 
   /* MediaPipe Face Landmarker */
   useEffect(() => {
-    if (isManualCardPhase) return;
+    if (isManualCardPhase || phase !== "face") return;
     let cancelled = false;
     async function init() {
       try {
@@ -283,7 +283,7 @@ export default function EnvironmentSetup({
         faceLandmarkerRef.current = null;
       }
     };
-  }, [isManualCardPhase]);
+  }, [isManualCardPhase, phase]);
 
   /* OpenCV */
   useEffect(() => {
@@ -800,7 +800,6 @@ export default function EnvironmentSetup({
         <div className="vision-test__camera-monitor">
           <video
             ref={videoRef} muted autoPlay playsInline
-            className={cameraStatus === "ready" ? undefined : "is-waiting"}
             aria-label="Live camera preview"
           />
 
@@ -847,9 +846,6 @@ export default function EnvironmentSetup({
                 {[["top", "left"], ["top", "right"], ["bottom", "left"], ["bottom", "right"]].map(([v, h]) => (
                   <div key={v + h} style={{ position: "absolute", [v]: -2, [h]: -2, width: 24, height: 24, boxSizing: "border-box", zIndex: 2, [`border${cap(v)}`]: "4px solid #fff", [`border${cap(h)}`]: "4px solid #fff", [`border${cap(v)}${cap(h)}Radius`]: 16 }} />
                 ))}
-                <div style={{ position: "absolute", left: "50%", top: "50%", transform: "translate(-50%, -50%)", padding: "8px 14px", borderRadius: 999, background: cardAligned ? "var(--acebedo-success)" : "rgba(0,0,0,.78)", color: "#fff", fontSize: "var(--acebedo-font-body)", fontWeight: 700, whiteSpace: "nowrap", zIndex: 3 }}>
-                  {cardAligned ? "Hold still" : "Align card here"}
-                </div>
               </div>
 
               {candidateStyle && (
