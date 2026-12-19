@@ -96,7 +96,6 @@ function CameraPreview({ tracking, viewingPosition }) {
         muted
         playsInline
         onPlaying={() => setHasFrame(true)}
-        className={hasFrame ? undefined : "is-waiting"}
         aria-label="Live camera preview"
       />
       {hasFrame && (

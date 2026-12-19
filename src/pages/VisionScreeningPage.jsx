@@ -18,8 +18,9 @@ import {
   persistCompletedScreening,
 } from "../vision-screening/utils/screeningPersistence";
 
-// Local testing skips the questionnaire and result saving. Toggle the card step separately.
+// Local testing switches are independent so camera setup can be tested with the short questionnaire.
 const SKIP_QUESTIONNAIRE_FOR_TESTING = false;
+const SHORT_QUESTIONNAIRE_FOR_LOCAL_TESTING = true;
 const SKIP_CARD_CALIBRATION_FOR_TESTING = false;
 const USE_MANUAL_CARD_CALIBRATION_FOR_TESTING = true;
 
@@ -162,7 +163,7 @@ export default function VisionScreeningPage() {
    */
 
   const saveCompletedScreening = async (completedData) => {
-    if (SKIP_QUESTIONNAIRE_FOR_TESTING) return;
+    if (SKIP_QUESTIONNAIRE_FOR_TESTING || SHORT_QUESTIONNAIRE_FOR_LOCAL_TESTING) return;
     if (saveStateRef.current.inFlight || saveStateRef.current.savedId) return;
 
     const completionIssues = getScreeningCompletionIssues({
@@ -226,7 +227,7 @@ export default function VisionScreeningPage() {
     };
     setTestData(completedData);
     setCurrentStage(5);
-    if (SKIP_QUESTIONNAIRE_FOR_TESTING) {
+    if (SKIP_QUESTIONNAIRE_FOR_TESTING || SHORT_QUESTIONNAIRE_FOR_LOCAL_TESTING) {
       setSaveStatus("test-only");
     } else {
       saveCompletedScreening(completedData);
@@ -300,6 +301,7 @@ export default function VisionScreeningPage() {
             data={testData.questionnaireAnswers || {}}
             updateData={updateQuestionnaireAnswers}
             onComplete={handleQuestionnaireComplete}
+            shortMode={SHORT_QUESTIONNAIRE_FOR_LOCAL_TESTING}
           />
         )}
 
@@ -308,8 +310,8 @@ export default function VisionScreeningPage() {
             {currentStage === 1 && (
               <EnvironmentSetup
                 onComplete={handleSetupComplete}
-                skipCardCalibration={SKIP_QUESTIONNAIRE_FOR_TESTING && SKIP_CARD_CALIBRATION_FOR_TESTING}
-                manualCardCalibration={SKIP_QUESTIONNAIRE_FOR_TESTING && USE_MANUAL_CARD_CALIBRATION_FOR_TESTING}
+                skipCardCalibration={SKIP_CARD_CALIBRATION_FOR_TESTING}
+                manualCardCalibration={USE_MANUAL_CARD_CALIBRATION_FOR_TESTING}
               />
             )}
             {currentStage >= 2 && (

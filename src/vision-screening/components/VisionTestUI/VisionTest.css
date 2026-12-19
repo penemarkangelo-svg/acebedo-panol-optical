@@ -628,10 +628,6 @@ html:has(.vision-screening-stage) {
   transform: scaleX(-1);
 }
 
-.vision-test__camera-monitor video.is-waiting {
-  visibility: hidden;
-}
-
 .vision-test__camera-guide {
   position: absolute;
   inset: 0;
