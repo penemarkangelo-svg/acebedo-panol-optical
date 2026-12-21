@@ -1,7 +1,8 @@
 .apo-staff-page { display: flex; flex-direction: column; gap: 15px; }
 .apo-staff-header { margin-bottom: 0; }
 .apo-staff-header .apo-dashboard-title-row { padding-top: 14px; }
-.apo-staff-page .apo-dashboard-primary-action { min-height: 44px; }
+.apo-staff-header .apo-dashboard-primary-action { min-height: 44px; border-color: #245747; background: #245747; }
+.apo-staff-header .apo-dashboard-primary-action:hover { border-color: #173e34; background: #173e34; }
 .apo-staff-subtitle { margin: 5px 0 0; color: #5C574F; font-size: 13px; }
 .apo-staff-metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); overflow: hidden; border: 1px solid var(--apo-admin-line); border-radius: 5px; background: #fff; }
 .apo-staff-metric { position: relative; min-width: 0; min-height: 88px; padding: 13px 15px 12px; }

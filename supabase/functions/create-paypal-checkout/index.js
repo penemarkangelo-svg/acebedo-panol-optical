@@ -1,4 +1,4 @@
-import { clients, corsHeaders, json, payable, paymentContext, paypalApi, paypalConfig, reconcilePayment, validApprovalUrl } from "../_shared/paypal.js";
+import { clients, corsHeaders, json, payable, paymentContext, paypalApi, paypalCheckoutEnvironment, paypalConfig, reconcilePayment, validApprovalUrl } from "../_shared/paypal.js";
 
 function returnUrl(origin, orderId, result) {
   const url = new URL(`/order-status/${orderId}`, origin);
@@ -15,6 +15,11 @@ function appOrigin(config) {
     throw new Error("PayPal return URL is not configured correctly.");
   }
   return url.origin;
+}
+
+function findPayment(admin, orderId) {
+  return admin.from("payments").select("*").eq("order_id", orderId)
+    .order("created_at", { ascending: false }).limit(1).maybeSingle();
 }
 
 async function serve(request) {
@@ -35,21 +40,24 @@ async function serve(request) {
     const { data: order, error } = await userClient.from("orders").select("id").eq("id", orderId).eq("user_id", auth.user.id).maybeSingle();
     if (error) throw new Error("Could not check this order.");
     if (!order) return json({ error: "Order not found." }, 404);
-    const result = await admin.from("payments").select("*").eq("order_id", orderId).order("created_at", { ascending: false }).limit(1).maybeSingle();
+    const result = await findPayment(admin, orderId);
     if (result.error) throw new Error("Could not check this payment.");
     payment = result.data;
     // Only a trusted, ownership-checked lookup may route old orders to PayMongo.
     if (payment?.provider === "paymongo") return json({ legacyPaymongo: true });
     if (payment && payment.provider !== "paypal") return json({ orderNotPayable: true });
     if (payload.providerOnly === true) return json({ provider: payment?.provider ?? null });
+    if (payment?.status === "paid") return json({ orderId, alreadyPaid: true, provider: "paypal" });
   }
 
-  const config = paypalConfig();
-  const origin = appOrigin(config);
+  const environment = payment ? (payment.metadata?.paypal_environment ?? "") : paypalCheckoutEnvironment();
+  let config = paypalConfig(environment);
+  let origin = appOrigin(config);
   const { error: readyError } = await admin.rpc("paypal_checkout_ready");
   if (readyError) return json({ error: "PayPal database setup is pending. No new order was created." }, 503);
   // Authenticate against PayPal before reserving stock or creating a new order.
-  const api = await paypalApi(config);
+  let api = await paypalApi(config);
+  let replayedOrder = false;
   if (!Number.isSafeInteger(orderId) || orderId <= 0) {
     const cartId = Number(payload.cartId);
     const key = payload.idempotencyKey;
@@ -81,9 +89,22 @@ async function serve(request) {
     }
     orderId = Number(result.data?.order_id);
     if (!Number.isSafeInteger(orderId) || orderId <= 0) throw new Error("The checkout order could not be confirmed.");
+    replayedOrder = result.data?.idempotent_replay === true;
   }
 
   try {
+    if (replayedOrder) {
+      const result = await findPayment(admin, orderId);
+      if (result.error) throw new Error("Could not check this payment.");
+      payment = result.data;
+      if (payment && payment.provider !== "paypal") return json({ orderId, orderNotPayable: true });
+      if (payment?.status === "paid") return json({ orderId, alreadyPaid: true, provider: "paypal" });
+      if (payment && payment.metadata?.paypal_environment !== config.environment) {
+        config = paypalConfig(payment.metadata?.paypal_environment ?? "");
+        origin = appOrigin(config);
+        api = await paypalApi(config);
+      }
+    }
     if (!payment) {
       const { data, error } = await admin.rpc("create_pending_paypal_payment", { p_order_id: orderId, p_environment: config.environment });
       if (error || !data?.payment_id) throw new Error("Could not prepare PayPal payment for this saved order.");
@@ -113,7 +134,9 @@ async function serve(request) {
         purchase_units: [{ reference_id: "default", custom_id: String(payment.id), invoice_id: `APO-${orderId}-PAY-${payment.id}`,
           description: `Acebedo Panol Optical order APO-${orderId}`,
           amount: { currency_code: "PHP", value: Number(payment.amount).toFixed(2) }, payee: { merchant_id: config.merchantId } }],
-        payment_source: { paypal: { experience_context: { brand_name: "Acebedo Panol Optical", user_action: "PAY_NOW",
+        payment_source: { paypal: { experience_context: {
+          brand_name: config.environment === "sandbox" ? "Acebedo Panol Optical (Sandbox)" : "Acebedo Panol Optical",
+          user_action: "PAY_NOW",
           shipping_preference: "NO_SHIPPING", return_url: returnUrl(origin, orderId, "return"), cancel_url: returnUrl(origin, orderId, "cancelled") } } },
       } });
       const checkoutUrl = remote?.links?.find((link) => ["payer-action", "approve"].includes(link.rel))?.href;

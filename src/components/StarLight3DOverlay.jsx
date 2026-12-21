@@ -1,22 +1,25 @@
 import { useEffect, useRef } from "react";
 import * as THREE from "three";
+import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import { FACE_OVAL, STARLIGHT_MODEL_PATH, starlightPose } from "../ar/starlight3DPose";
+import { overlayUrl } from "../lib/arOverlay";
+import { FACE_OVAL, MODEL_WIDTH, starlightPose } from "../ar/starlight3DPose";
 
 function disposeModel(root) {
   root?.traverse((object) => {
     object.geometry?.dispose();
     const materials = Array.isArray(object.material) ? object.material : [object.material];
-    materials.forEach((material) => material?.dispose());
+    materials.forEach((material) => { material?.map?.dispose(); material?.dispose(); });
   });
 }
 
-export default function StarLight3DOverlay({ points, videoRef, onAssetStateChange }) {
+export default function StarLight3DOverlay({ points, videoRef, onAssetStateChange, assetPath, modelPath, overlayPath }) {
   const containerRef = useRef(null);
   const latestPoints = useRef(points);
   useEffect(() => { latestPoints.current = points; }, [points]);
   useEffect(() => {
-    let disposed = false, animation = 0, model = null, renderer = null, fitted = false;
+    let disposed = false, animation = 0, model = null, renderer = null, fitted = false, environment = null;
+    let failed = false;
     const container = containerRef.current;
     // Strict Mode can run setup/cleanup/setup on the same mounted element.
     // Each renderer must own a fresh canvas so old context-loss events cannot
@@ -24,21 +27,22 @@ export default function StarLight3DOverlay({ points, videoRef, onAssetStateChang
     const canvas = document.createElement("canvas");
     Object.assign(canvas.style, { width: "100%", height: "100%", display: "block", background: "transparent", visibility: "hidden" });
     container.appendChild(canvas);
-    const report = (status) => { if (!disposed) onAssetStateChange({ path: STARLIGHT_MODEL_PATH, status }); };
+    const report = (status) => { if (!disposed) onAssetStateChange({ path: assetPath, status }); };
     const fail = (stage, error) => {
-      if (disposed) return;
+      if (disposed || failed) return;
+      failed = true;
       canvas.style.visibility = "hidden";
       cancelAnimationFrame(animation);
-      console.warn(`StarLight 3D ${stage} failed`, error);
+      console.warn(`3D try-on ${stage} failed`, error);
       report("error");
     };
     report("loading");
     const scene = new THREE.Scene();
     const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 5000);
     camera.position.z = 1500;
-    scene.add(new THREE.HemisphereLight(0xffffff, 0x575754, 2));
-    const light = new THREE.DirectionalLight(0xffffff, 3); light.position.set(-200, 300, 600); scene.add(light);
-    const fill = new THREE.DirectionalLight(0xffffff, 1.5); fill.position.set(300, 0, 500); scene.add(fill);
+    scene.add(new THREE.HemisphereLight(0xffffff, 0x575754, 0.8));
+    const light = new THREE.DirectionalLight(0xffffff, 1.4); light.position.set(-200, 300, 600); scene.add(light);
+    const fill = new THREE.DirectionalLight(0xffffff, 0.6); fill.position.set(300, 0, 500); scene.add(fill);
     // A depth-only face fan masks the temples, without covering the webcam image.
     const faceGeometry = new THREE.BufferGeometry();
     const facePositions = new Float32Array((FACE_OVAL.length + 1) * 3);
@@ -50,6 +54,7 @@ export default function StarLight3DOverlay({ points, videoRef, onAssetStateChang
     const faceMask = new THREE.Mesh(faceGeometry, faceMaterial);
     faceMask.renderOrder = -1; faceMask.frustumCulled = false; faceMask.visible = false; scene.add(faceMask);
     const targetQuaternion = new THREE.Quaternion();
+    const shear = new THREE.Matrix4();
     const onContextLost = (event) => { event.preventDefault(); fail("graphics context", "WebGL context lost"); };
     canvas.addEventListener("webglcontextlost", onContextLost);
 
@@ -58,23 +63,62 @@ export default function StarLight3DOverlay({ points, videoRef, onAssetStateChang
         renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true });
         renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
         renderer.setClearColor(0x000000, 0);
-        const loaded = await new GLTFLoader().loadAsync(`${STARLIGHT_MODEL_PATH}?v=traced2`);
-        if (disposed) { disposeModel(loaded.scene); return; }
+        renderer.toneMapping = THREE.ACESFilmicToneMapping;
+        const pmrem = new THREE.PMREMGenerator(renderer);
+        const room = new RoomEnvironment();
+        try { environment = pmrem.fromScene(room, 0.04); scene.environment = environment.texture; }
+        finally { room.dispose(); pmrem.dispose(); }
+        const loaded = await new GLTFLoader().loadAsync(modelPath);
+        if (disposed || failed) { disposeModel(loaded.scene); return; }
         model = loaded.scene;
         const originalMaterials = new Set();
+        const arms = [];
         model.traverse((object) => {
           if (!object.isMesh) return;
           const arm = object.name.startsWith("arm_");
+          object.visible = arm || !overlayPath;
           originalMaterials.add(object.material);
           // GLTFLoader shares a material across meshes. Clone before changing
           // depthTest, otherwise the last front mesh disables it for all arms.
           object.material = object.material.clone();
+          if (object.material.isMeshStandardMaterial && !object.material.transparent) {
+            object.material.roughness = Math.max(0.24, Math.min(0.42, object.material.roughness));
+            object.material.envMapIntensity = 0.85;
+          }
           // Only temples are occluded by the coarse face surface; front parts
           // stay visible above it, avoiding a nose fan cutting through the bridge.
           object.material.depthTest = arm;
-          object.renderOrder = arm ? 0 : 2;
+          const lens = object.name.startsWith("lens_");
+          object.renderOrder = arm ? 0 : lens ? 1 : 2;
+          if (lens) object.material.depthWrite = false;
+          if (arm) {
+            object.material.transparent = true;
+            object.updateMatrix();
+            arms.push({ object, base: object.matrix.clone(), side: object.name.endsWith("-1") ? 0 : 1, offset: 0 });
+            object.matrixAutoUpdate = false;
+          }
         });
         originalMaterials.forEach((material) => material.dispose());
+        let front;
+        let imageWidth;
+        let imageHeight;
+        if (overlayPath) {
+          const texture = await new THREE.TextureLoader().loadAsync(overlayUrl(overlayPath));
+          if (disposed || failed) { texture.dispose(); return; }
+          texture.colorSpace = THREE.SRGBColorSpace;
+          texture.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+          imageWidth = texture.image.naturalWidth;
+          imageHeight = texture.image.naturalHeight;
+          front = new THREE.Mesh(
+            new THREE.PlaneGeometry(MODEL_WIDTH, MODEL_WIDTH * imageHeight / imageWidth),
+            new THREE.MeshBasicMaterial({
+              map: texture, transparent: true, toneMapped: false,
+              depthTest: false, depthWrite: false, side: THREE.DoubleSide,
+            }),
+          );
+          front.renderOrder = 3;
+          model.add(front);
+        }
         model.visible = false; scene.add(model);
         let previousWidth = 0, previousHeight = 0;
         const draw = () => {
@@ -89,13 +133,31 @@ export default function StarLight3DOverlay({ points, videoRef, onAssetStateChang
             }
             const video = videoRef.current;
             const landmarks = latestPoints.current;
-            const pose = starlightPose(landmarks, video?.videoWidth, video?.videoHeight, width, height);
+            const pose = starlightPose(landmarks, video?.videoWidth, video?.videoHeight, width, height, overlayPath, imageWidth, imageHeight);
             model.visible = faceMask.visible = Boolean(pose);
             if (pose) {
               targetQuaternion.setFromRotationMatrix(pose.rotation);
-              model.position.copy(pose.position); model.scale.setScalar(pose.scale);
-              if (fitted) model.quaternion.slerp(targetQuaternion, 0.5);
-              else model.quaternion.copy(targetQuaternion);
+              front?.position.set(pose.frontX, pose.frontY, 0);
+              model.position.copy(pose.position);
+              model.scale.setScalar(pose.scale);
+              model.quaternion.copy(targetQuaternion);
+              // Avoid projecting the rear tips outside the PNG in front view.
+              const yaw = pose.rotation.elements[2];
+              // Tilt temples gently toward the side-of-head proxy while keeping
+              // the hinge fixed. Both pieces of a split arm use the same shear.
+              for (const arm of arms) {
+                arm.object.material.opacity = THREE.MathUtils.smoothstep(Math.abs(yaw), 0.06, 0.24);
+                const target = THREE.MathUtils.clamp(pose.templeY[arm.side] - 0.12, -0.30, 0.10);
+                arm.offset = fitted ? THREE.MathUtils.lerp(arm.offset, target, 0.35) : target;
+                shear.set(
+                  1, 0, 0, 0,
+                  0, 1, -arm.offset / 1.5, -arm.offset * 0.04 / 1.5,
+                  0, 0, 1, 0,
+                  0, 0, 0, 1,
+                );
+                arm.object.matrix.multiplyMatrices(shear, arm.base);
+                arm.object.matrixWorldNeedsUpdate = true;
+              }
               fitted = true;
               [168, ...FACE_OVAL].forEach((index, i) => {
                 const vertex = pose.project(landmarks[index]);
@@ -120,9 +182,9 @@ export default function StarLight3DOverlay({ points, videoRef, onAssetStateChang
     return () => {
       disposed = true; cancelAnimationFrame(animation);
       canvas.removeEventListener("webglcontextlost", onContextLost);
-      disposeModel(model); faceGeometry.dispose(); faceMaterial.dispose(); renderer?.dispose(); renderer?.forceContextLoss();
+      disposeModel(model); faceGeometry.dispose(); faceMaterial.dispose(); environment?.dispose(); renderer?.dispose(); renderer?.forceContextLoss();
       canvas.remove();
     };
-  }, [videoRef, onAssetStateChange]);
-  return <div ref={containerRef} role="img" aria-label="StarLight experimental 3D eyewear" style={{ position: "absolute", inset: 0, width: "100%", height: "100%", transform: "scaleX(-1)", pointerEvents: "none" }} />;
+  }, [videoRef, onAssetStateChange, assetPath, modelPath, overlayPath]);
+  return <div ref={containerRef} role="img" aria-label="Experimental 3D eyewear" style={{ position: "absolute", inset: 0, width: "100%", height: "100%", transform: "scaleX(-1)", pointerEvents: "none" }} />;
 }

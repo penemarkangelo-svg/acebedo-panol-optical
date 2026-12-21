@@ -22,13 +22,25 @@ export function clients(authorization = "") {
   };
 }
 
-export function paypalConfig() {
-  const environment = Deno.env.get("PAYPAL_ENVIRONMENT");
-  const clientId = Deno.env.get("PAYPAL_CLIENT_ID");
-  const secret = Deno.env.get("PAYPAL_CLIENT_SECRET");
-  const merchantId = Deno.env.get("PAYPAL_MERCHANT_ID");
-  const webhookId = Deno.env.get("PAYPAL_WEBHOOK_ID");
-  if (!["live", "sandbox"].includes(environment) || !clientId || !secret || !merchantId || !webhookId) {
+export function paypalCheckoutEnvironment() {
+  return Deno.env.get("PAYPAL_SANDBOX_CHECKOUT") === "true"
+    ? "sandbox"
+    : Deno.env.get("PAYPAL_ENVIRONMENT");
+}
+
+export function paypalConfig(environment = Deno.env.get("PAYPAL_ENVIRONMENT")) {
+  const defaultEnvironment = Deno.env.get("PAYPAL_ENVIRONMENT");
+  if (!["live", "sandbox"].includes(defaultEnvironment)
+    || (environment !== defaultEnvironment && environment !== "sandbox")) {
+    throw new Error("PayPal checkout is not configured on the server yet.");
+  }
+  // The default deployment keeps its existing credentials. The demo uses its own Sandbox app.
+  const prefix = environment === defaultEnvironment ? "PAYPAL" : "PAYPAL_SANDBOX";
+  const clientId = Deno.env.get(`${prefix}_CLIENT_ID`);
+  const secret = Deno.env.get(`${prefix}_CLIENT_SECRET`);
+  const merchantId = Deno.env.get(`${prefix}_MERCHANT_ID`);
+  const webhookId = Deno.env.get(`${prefix}_WEBHOOK_ID`);
+  if (!clientId || !secret || !merchantId || !webhookId) {
     throw new Error("PayPal checkout is not configured on the server yet.");
   }
   return { environment, clientId, secret, merchantId, webhookId,
