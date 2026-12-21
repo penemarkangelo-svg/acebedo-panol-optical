@@ -21,3 +21,7 @@ entrypoint = "./functions/create-paypal-checkout/index.js"
 [functions.paypal-webhook]
 verify_jwt = false
 entrypoint = "./functions/paypal-webhook/index.js"
+
+[functions.refund-paypal-order]
+verify_jwt = true
+entrypoint = "./functions/refund-paypal-order/index.js"

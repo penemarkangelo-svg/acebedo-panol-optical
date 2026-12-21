@@ -19,6 +19,7 @@ import {
 import Header from "../components/Header";
 import Footer from "../components/Footer";
 import PrescriptionReplacementForm from "../components/PrescriptionReplacementForm";
+import OrderRefundPanel from "../components/OrderRefundPanel";
 import "../styles/OrderConfirmationPage.css";
 
 async function readCheckoutResponse(data, error) {
@@ -596,6 +597,7 @@ export default function OrderConfirmationPage() {
                   <button type="button" onClick={() => setShowCancelModal(true)}>Cancel order</button>
                 </section>
               )}
+              <OrderRefundPanel key={order.id} orderId={order.id} orderReference={orderReference} />
               <Link to="/orders" className="order-details__back order-details__back-button">
                 Back to Order History
               </Link>

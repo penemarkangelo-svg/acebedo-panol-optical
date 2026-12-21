@@ -16,6 +16,7 @@ import ProductDetailPage from "./pages/ProductDetailPage";
 import ContactLensDemoPage from "./pages/ContactLensDemoPage";
 import CheckoutPage from "./pages/CheckoutPage";
 import OrderConfirmationPage from "./pages/OrderConfirmationPage";
+import RefundPolicyPage from "./pages/RefundPolicyPage";
 import VisionScreeningPage from "./pages/VisionScreeningPage";
 import ScreeningEntry from "./vision-screening/components/ScreeningEntry";
 import AppointmentPage from "./pages/AppointmentPage";
@@ -37,6 +38,7 @@ import AdminOrders from "./pages/admin/AdminOrders";
 import AdminAppointments from "./pages/admin/AdminAppointments";
 import AdminPrescriptionDocuments from "./pages/admin/AdminPrescriptionDocuments";
 import AdminPayments from "./pages/admin/AdminPayments";
+import AdminRefunds from "./pages/admin/AdminRefunds";
 import ScreeningRecords from "./pages/admin/AdminScreeningRecords";
 import ClinicStaffLayout from "./pages/staff/ClinicStaffLayout";
 import StaffDashboard from "./pages/staff/StaffDashboard";
@@ -79,6 +81,7 @@ function App() {
         <Route path="/product/:id" element={<ProductDetailPage />} />
         <Route path="/contact-lens-demo" element={<ContactLensDemoPage />} />
         <Route path="/cart" element={<CartPage />} />
+        <Route path="/refund-policy" element={<RefundPolicyPage />} />
         {/* Protected customer routes */}
         <Route
           path="/order-status/:orderId"
@@ -171,6 +174,7 @@ function App() {
           <Route path="appointments" element={<AdminAppointments />} />
           <Route path="prescriptions" element={<AdminPrescriptionDocuments />} />
           <Route path="payments" element={<AdminPayments />} />
+          <Route path="refunds" element={<AdminRefunds />} />
           <Route path="screenings" element={<ScreeningRecords />} />
 
           {/* Add other admin routes here (brands, orders, etc.) */}

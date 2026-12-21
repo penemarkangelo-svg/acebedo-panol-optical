@@ -40,6 +40,7 @@ export default function Footer() {
               <h2>Legal</h2>
               <span>Privacy policy</span>
               <span>Terms of service</span>
+              <Link to="/refund-policy">Returns and refunds</Link>
             </div>
             <div className="acebedo-footer__group">
               <h2>Connect</h2>

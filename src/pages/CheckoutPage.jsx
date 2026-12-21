@@ -1070,6 +1070,18 @@ export default function CheckoutPage() {
                 </span>
               </label>
 
+              <p className="checkout-order-hint">
+                <Link
+                  className="underline underline-offset-4"
+                  to="/refund-policy"
+                  target="_blank"
+                  rel="noopener"
+                  aria-label="Returns and refund policy (opens in a new tab)"
+                >
+                  Returns and refund policy
+                </Link>
+              </p>
+
               <button
                 type="button"
                 onClick={handlePlaceOrder}

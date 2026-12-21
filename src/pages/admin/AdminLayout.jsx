@@ -19,6 +19,7 @@ const navItems = [
   { name: "Inventory", path: "/admin/inventory", icon: BoxIcon, group: "Commerce" },
   { name: "Orders", path: "/admin/orders", icon: BagIcon, group: "Commerce" },
   { name: "Payments", path: "/admin/payments", icon: CardIcon, group: "Commerce" },
+  { name: "Refunds", path: "/admin/refunds", icon: DollarIcon, group: "Commerce" },
   { name: "Lens pricing", path: "/admin/lens-pricing", icon: DollarIcon, group: "Commerce" },
   { name: "Brands", path: "/admin/brands", icon: ShopIcon, group: "Commerce" },
   { name: "Appointments", path: "/admin/appointments", icon: CalendarIcon, group: "Eye care" },
