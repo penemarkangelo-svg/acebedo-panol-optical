@@ -4,6 +4,7 @@ import { FaceLandmarker, FilesetResolver } from "@mediapipe/tasks-vision";
 import { CloseIcon } from "@solar-icons/react/linear";
 import { ChevronRight, ImagePlus, ScanFace } from "lucide-react";
 import { supabase } from "../lib/supabaseClient";
+import { catalogModelPath, DEFAULT_TEMPLE_MODEL_PATH } from "../ar/catalogModels";
 import { estimateFaceShape, getFrameRecommendations, suggestedFrameShapes } from "../ar/faceShapeRecommendations";
 import { MEDIAPIPE } from "../vision-screening/constants/screeningConfig";
 import "../styles/TryOnModal.css";
@@ -11,7 +12,6 @@ import "../styles/TryOn3D.css";
 import FrameOverlay from "./FrameOverlay";
 import PhotoTryOn from "./PhotoTryOn";
 const StarLight3DOverlay = lazy(() => import("./StarLight3DOverlay"));
-const STARLIGHT_3D_PATH = "/ar/starlight-black-demo.glb";
 // Keep WASM compatible with the installed MediaPipe JS runtime.
 const TRYON_WASM_URL = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.1.1/wasm";
 
@@ -103,9 +103,11 @@ export default function TryOnModal({ product, selectedColor: initialColor, onClo
   const overlayColor = activeColor || colors.find((color) => Number(color.stock || 0) > 0) || colors[0];
   const overlayLookupStatus = overlayLookup.productId === activeProduct.id ? overlayLookup.status : "loading";
   const overlayPath = overlayLookupStatus === "ready" ? overlayLookup.paths[overlayColor?.id] : null;
-  const supports3D = Number(activeProduct.id) === 2 && Number(overlayColor?.id) === 70 && overlayPath === "/ar/starlight-aviator-black-demo.png";
-  const use3D = inputMode === "live" && supports3D && renderMode === "3d";
-  const assetPath = use3D ? STARLIGHT_3D_PATH : overlayPath;
+  const catalogModel = catalogModelPath(activeProduct, overlayColor, overlayPath);
+  const modelPath = catalogModel || (overlayPath ? DEFAULT_TEMPLE_MODEL_PATH : null);
+  const supports3D = overlayLookupStatus !== "loading" && Boolean(modelPath);
+  const use3D = inputMode === "live" && supports3D && (renderMode === "3d" || !overlayPath);
+  const assetPath = use3D ? `3d:${modelPath}:${overlayPath || ""}` : overlayPath;
   const recommendations = useMemo(() => getFrameRecommendations(catalog, faceShape?.name), [catalog, faceShape?.name]);
   const suggestedShapes = useMemo(() => suggestedFrameShapes(faceShape?.name).map((shape) => shape.split("-").map((part) => part.charAt(0).toUpperCase() + part.slice(1)).join("-")).join(" · "), [faceShape?.name]);
 
@@ -130,6 +132,10 @@ export default function TryOnModal({ product, selectedColor: initialColor, onClo
     lastDetectionRef.current = 0;
     async function startCamera() {
       try {
+        if (!window.isSecureContext) {
+          setCameraState("insecure");
+          return;
+        }
         if (!navigator.mediaDevices?.getUserMedia) throw new Error("Camera access is not supported in this browser.");
         const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user", width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
         ownedStream = stream;
@@ -260,18 +266,22 @@ export default function TryOnModal({ product, selectedColor: initialColor, onClo
   const cameraMessage = {
     starting: "Starting live try-on…",
     denied: "Allow camera access to try on frames.",
+    insecure: "Open the storefront over HTTPS or localhost to use your camera.",
     error: "Camera preview is unavailable. Check your camera and try again.",
     "graphics-error": "Live try-on couldn’t start your browser’s graphics (WebGL). Try a browser with WebGL enabled.",
     "tracking-error": "Live face tracking stopped. Retry live try-on or switch to Photo Try-On.",
   }[cameraState] || "Center your face in the frame to see recommendations.";
-  const assetMissing = overlayLookupStatus === "ready" && !overlayPath;
+  const assetMissing = overlayLookupStatus === "ready" && !overlayPath && !use3D;
+  const assetError = use3D
+    ? (overlayPath ? "3D preview unavailable. Switch to 2D to continue." : "The 3D sample could not be loaded.")
+    : "The frame image could not be loaded.";
 
   // The preview owns one status message; startup and camera errors take priority.
   const previewMessage = cameraState !== "ready" ? cameraMessage
     : overlayLookupStatus === "loading" ? "Loading frame asset."
-    : overlayLookupStatus === "error" ? "The frame asset could not be checked. Close and reopen try-on to retry."
-    : !overlayPath ? "No AR asset saved for this color yet."
-    : overlayImageState.path === assetPath && overlayImageState.status === "error" ? (use3D ? "3D preview unavailable. Switch to 2D to continue." : "The frame image could not be loaded.")
+    : !use3D && overlayLookupStatus === "error" ? "The frame asset could not be checked. Close and reopen try-on to retry."
+    : assetMissing ? "No AR asset saved for this color yet."
+    : overlayImageState.path === assetPath && overlayImageState.status === "error" ? assetError
     : overlayImageState.path !== assetPath || overlayImageState.status !== "ready" ? (use3D ? "Loading 3D sample." : "Loading frame image.")
     : !faceShape ? cameraMessage : null;
 
@@ -279,10 +289,32 @@ export default function TryOnModal({ product, selectedColor: initialColor, onClo
     <section className="tryon-modal" role="dialog" aria-modal="true" aria-label={`${product.name} virtual try-on`}>
       <div className="tryon-preview">
         <video ref={videoRef} className="tryon-video" style={inputMode === "photo" ? { display: "none" } : undefined} autoPlay muted playsInline aria-label="Live camera preview" />
-        {inputMode === "photo" ? <PhotoTryOn path={overlayPath} onFaceDetected={photoFaceDetected} /> : use3D ? <Suspense fallback={null}><StarLight3DOverlay points={points} videoRef={videoRef} onAssetStateChange={setOverlayImageState} /></Suspense> : <FrameOverlay path={overlayPath} points={points} videoRef={videoRef} onAssetStateChange={setOverlayImageState} />}
+        {inputMode === "photo" ? <PhotoTryOn path={overlayPath} onFaceDetected={photoFaceDetected} /> : use3D ? (
+          <Suspense fallback={null}>
+            <StarLight3DOverlay
+              key={assetPath}
+              assetPath={assetPath}
+              modelPath={modelPath}
+              overlayPath={overlayPath}
+              points={points}
+              videoRef={videoRef}
+              onAssetStateChange={setOverlayImageState}
+            />
+          </Suspense>
+        ) : <FrameOverlay path={overlayPath} points={points} videoRef={videoRef} onAssetStateChange={setOverlayImageState} />}
         <div className="tryon-preview-top"><div className="tryon-input-options" role="group" aria-label="Try-on mode"><button type="button" aria-pressed={inputMode === "live"} onClick={() => { if (inputMode !== "live") switchInputMode("live"); }}><ScanFace size={14} aria-hidden="true" /> AR Try-On</button><button type="button" aria-pressed={inputMode === "photo"} onClick={() => { if (inputMode !== "photo") switchInputMode("photo"); }}><ImagePlus size={14} aria-hidden="true" /> Photo Try-On</button></div><button className="tryon-pd" type="button" aria-haspopup="dialog" aria-controls="tryon-pd-dialog" aria-expanded={pdInfoOpen} aria-label="Learn about pupillary distance" onClick={() => setPdInfoOpen(true)}>{pd ? `PD ~ ${pd} mm` : "PD —"}<ChevronRight size={14} aria-hidden="true" /></button><button className="tryon-close tryon-close--mobile" type="button" onClick={onClose} aria-label="Close try-on"><CloseIcon size={18} strokeWidth={1.8} aria-hidden="true" /></button></div>
         {inputMode === "live" && previewMessage && <p className="tryon-camera-message" role="status">{previewMessage}</p>}
-          {inputMode === "live" && supports3D && <section className="tryon-mode-section" aria-label="Try-on mode"><div className="tryon-mode-options"><button type="button" aria-pressed={!use3D} onClick={() => setRenderMode("2d")}>2D</button><button type="button" aria-pressed={use3D} onClick={() => setRenderMode("3d")}>3D sample</button></div>{use3D && <p>Experimental photo-based model. Shape, size and side-arm fit are approximate.</p>}</section>}
+        {inputMode === "live" && supports3D && (
+          <section className="tryon-mode-section" aria-label="Frame rendering">
+            {overlayPath && <div className="tryon-mode-options">
+              <button type="button" aria-pressed={!use3D} onClick={() => setRenderMode("2d")}>2D</button>
+              <button type="button" aria-pressed={use3D} onClick={() => setRenderMode("3d")}>3D sample</button>
+            </div>}
+            {use3D && <p>{overlayPath
+              ? "Uses the 2D front image with estimated side arms."
+              : "3D sample. Frame colors and fit are approximate."}</p>}
+          </section>
+        )}
         <p className="tryon-preview-disclaimer">Estimated PD is for visual try-on only, not lens fitting.</p>
       </div>
       <div className="tryon-panel">

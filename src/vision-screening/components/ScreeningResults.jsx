@@ -199,8 +199,32 @@ export default function ScreeningResults({
             </div>
           </div>
 
-          <div className="vision-results__disclaimer-footer">
-          </div>
+          {summary.acuity.available && (
+            <details className="vision-results__acuity-help">
+              <summary>
+                <InfoCircleIcon size={18} strokeWidth={1.8} aria-hidden="true" />
+                What does my logMAR score mean?
+              </summary>
+              <div className="vision-results__acuity-help-copy">
+                <p>
+                  LogMAR stands for logarithm of the minimum angle of resolution.
+                  It’s a scale for how clearly each eye sees fine detail.
+                  A lower score means you could identify smaller symbols. A higher score
+                  means you needed larger symbols at the same distance.
+                </p>
+                <p>
+                  For reference, <strong>0.00 logMAR</strong> corresponds to <strong>20/20</strong>,
+                  and <strong>0.30 logMAR</strong> is about <strong>20/40</strong> on a standard eye chart.
+                </p>
+                <ul>
+                  <li><strong>Within the expected range</strong> means your responses met this screening’s criteria.</li>
+                  <li><strong>Somewhat reduced or reduced clarity</strong> means you had more difficulty identifying smaller symbols at the test distance.</li>
+                  <li><strong>A difference between eyes</strong> means one eye could pick out finer detail during this screening.</li>
+                  <li><strong>Screen size limit</strong> means your display couldn’t show a smaller symbol reliably, so finer detail wasn’t measured.</li>
+                </ul>
+              </div>
+            </details>
+          )}
         </footer>
 
         {onContinue && (

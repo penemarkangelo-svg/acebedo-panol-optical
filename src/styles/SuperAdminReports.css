@@ -11,15 +11,73 @@
   font: inherit;
 }
 .apo-report-controls input[type="number"] { width: 94px; }
-.apo-report-controls .apo-report-apply { padding-inline: 16px; border-color: #173e34; background: #173e34; color: #fff; font-size: 13px; font-weight: 650; }
-.apo-report-controls .apo-report-apply:hover { background: #245747; }
+.apo-report-controls .apo-report-apply { padding-inline: 16px; border-color: #245747; background: #245747; color: #fff; font-size: 13px; font-weight: 650; }
+.apo-report-controls .apo-report-apply:hover { border-color: #173e34; background: #173e34; }
 .apo-super-reports .apo-super-controls .apo-report-export { display: inline-flex; align-items: center; gap: 7px; font-size: 13px; font-weight: 650; }
 .apo-report-metrics { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-.apo-report-columns { align-items: start; }
-.apo-report-table { min-width: 410px; }
-.apo-report-table :is(th, td):not(:first-child) { text-align: right; font-variant-numeric: tabular-nums; }
+.apo-report-table { min-width: 520px; }
+.apo-report-table :is(th, td):not(:first-child) { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.apo-report-table tfoot { font-weight: 650; }
+.apo-report-overall :is(th, td) { padding: 9px 12px; }
+.apo-report-overall :is(thead, tfoot) { background: #faf9f7; }
+.apo-report-overall tbody :is(th, td) { border-color: #f0ede7; }
+.apo-report-overall td[data-zero="true"] { color: var(--apo-admin-muted, #5c574f); }
+.apo-report-overall th:first-child { white-space: nowrap; }
+.apo-report-date { display: grid; row-gap: 3px; line-height: 1.25; font-variant-numeric: tabular-nums; word-spacing: .12em; }
+.apo-report-weekday { color: var(--apo-admin-muted, #5c574f); font-size: 12px; font-weight: 400; }
+.apo-report-pagination { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; padding-top: 12px; color: var(--apo-admin-muted, #5c574f); font-size: 13px; }
+.apo-report-pagination .apo-super-controls { gap: 8px; color: var(--apo-admin-ink, #1a1816); }
+.apo-report-pagination button:disabled { cursor: default; }
+.apo-report-items { max-height: 380px; margin-top: 13px; }
+.apo-report-items table { margin-top: 0; }
+.apo-report-items thead { position: sticky; top: 0; background: #fff; }
+.apo-report-items tbody td:nth-child(2), .apo-report-items thead th:nth-child(2) { text-align: left; }
 .apo-report-notice { margin: 0; color: var(--apo-admin-muted); font-size: 13px; }
+
+.apo-category-bars { margin-top: 18px; }
+.apo-category-bars ul, .apo-category-legend { margin: 0; padding: 0; list-style: none; }
+.apo-category-bars ul { display: grid; gap: 12px; }
+.apo-category-bar-label { display: flex; justify-content: space-between; gap: 10px; font-size: 13px; }
+.apo-category-bar-label strong { font-variant-numeric: tabular-nums; }
+.apo-category-bar-track {
+  height: 18px;
+  margin-top: 4px;
+  border-inline: 1px solid #ded9cf;
+  border-inline-start-color: #aaa499;
+  background: linear-gradient(to right, #ded9cf 1px, transparent 1px) repeat-x, #faf9f7;
+  background-size: 25% 100%;
+}
+.apo-category-bar-track span { display: block; height: 100%; }
+.apo-category-bar-axis, .apo-category-trend-dates {
+  position: relative;
+  min-height: 1.3em;
+  margin-top: 6px;
+  color: var(--apo-admin-muted, #5c574f);
+  font-size: 12px;
+}
+.apo-category-bar-axis span, .apo-category-trend-dates span {
+  position: absolute;
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+.apo-category-bar-axis span:first-child, .apo-category-trend-dates span:first-child:not(:only-child) { transform: none; }
+.apo-category-bar-axis span:last-child, .apo-category-trend-dates span:last-child:not(:only-child) { transform: translateX(-100%); }
+.apo-category-legend { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-block: 13px 20px; font-size: 12px; }
+.apo-category-legend li { display: flex; align-items: center; gap: 6px; }
+.apo-category-swatch { flex: none; width: 24px; height: 5px; }
+.apo-category-trend { display: grid; grid-template-columns: max-content minmax(0, 1fr); column-gap: 10px; }
+.apo-category-trend-axis { position: relative; color: var(--apo-admin-muted, #5c574f); font-size: 12px; }
+.apo-category-trend-axis span { display: block; position: relative; height: 0; transform: translateY(-.65em); text-align: right; white-space: nowrap; }
+.apo-category-trend-plot { position: relative; height: 210px; border-bottom: 1px solid #aaa499; }
+.apo-category-trend-plot i { position: absolute; inset-inline: 0; border-top: 1px solid #eeeae3; }
+.apo-category-trend-plot svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.apo-category-trend-plot b { position: absolute; left: 50%; width: 8px; height: 8px; border-radius: 50%; transform: translate(-50%, -50%); }
+.apo-category-trend-dates { grid-column: 2; margin-top: 9px; }
+.apo-category-values { margin-top: 16px; font-size: 13px; }
+.apo-category-values summary { width: fit-content; cursor: pointer; color: #285c49; font-weight: 650; }
 
 @media (max-width: 640px) {
   .apo-report-metrics { grid-template-columns: minmax(0, 1fr); }
+  .apo-category-trend-dates .is-secondary { display: none; }
+  .apo-category-trend-plot { height: 160px; }
 }

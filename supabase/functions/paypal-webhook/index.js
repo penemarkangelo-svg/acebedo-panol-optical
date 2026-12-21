@@ -2,7 +2,11 @@ import { clients, json, paypalApi, paypalConfig, reconcilePayment } from "../_sh
 
 async function serve(request) {
   if (request.method !== "POST") return json({ error: "Use POST for PayPal events." }, 405);
-  const config = paypalConfig();
+  const environment = new URL(request.url).searchParams.get("environment");
+  if (environment !== null && environment !== "sandbox") {
+    return json({ error: "Invalid PayPal webhook environment." }, 400);
+  }
+  const config = paypalConfig(environment ?? undefined);
   const event = await request.json().catch(() => null);
   if (!event?.id || !event?.event_type) return json({ error: "Invalid PayPal event." }, 400);
   const api = await paypalApi(config);
@@ -24,6 +28,9 @@ async function serve(request) {
   const { data: payment, error } = await admin.from("payments").select("*").eq("provider", "paypal").eq("paypal_order_id", remoteId).maybeSingle();
   // Retry instead of dropping a legitimate event which raced the order attachment.
   if (error || !payment) return json({ error: "PayPal payment record is not available yet." }, 503);
+  if (payment.metadata?.paypal_environment !== config.environment) {
+    return json({ error: "PayPal webhook does not match the payment environment." }, 400);
+  }
   const state = await reconcilePayment(admin, api, config, payment, { captureApproved: event.event_type === "CHECKOUT.ORDER.APPROVED" });
   if (event.event_type === "CHECKOUT.ORDER.APPROVED" && state.state === "approved") {
     return json({ error: "PayPal capture needs a retry." }, 503);

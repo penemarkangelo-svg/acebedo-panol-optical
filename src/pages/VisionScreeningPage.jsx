@@ -20,7 +20,7 @@ import {
 
 // Local testing switches are independent so camera setup can be tested with the short questionnaire.
 const SKIP_QUESTIONNAIRE_FOR_TESTING = false;
-const SHORT_QUESTIONNAIRE_FOR_LOCAL_TESTING = true;
+const SHORT_QUESTIONNAIRE_FOR_LOCAL_TESTING = false;
 const SKIP_CARD_CALIBRATION_FOR_TESTING = false;
 const USE_MANUAL_CARD_CALIBRATION_FOR_TESTING = true;
 
