@@ -74,15 +74,17 @@ export default function CheckoutPage() {
     savedPayment?.contactName || user?.user_metadata?.full_name || "",
   );
   const [contactEmail, setContactEmail] = useState(savedPayment?.contactEmail || user?.email || "");
-  const [phone, setPhone] = useState(savedPayment?.phone || "");
 
+  const [profilePhone, setProfilePhone] = useState(null);
   const [profileDeliveryAddress, setProfileDeliveryAddress] = useState(null);
-  const [deliveryDraft, setDeliveryDraft] = useState(null);
-  const deliveryFields = savedPayment
-    || (deliveryDraft?.userId === userId && deliveryDraft?.fields)
-    || (profileDeliveryAddress?.userId === userId && profileDeliveryAddress?.fields)
-    || {};
-  const { address = "", barangay = "", city = "", province = "", zip = "" } = deliveryFields;
+  const [fulfillmentDraft, setFulfillmentDraft] = useState(null);
+  const fulfillmentFields = savedPayment || {
+    phone: profilePhone?.userId === userId ? profilePhone?.number : undefined,
+    ...(profileDeliveryAddress?.userId === userId && profileDeliveryAddress?.fields),
+    ...(fulfillmentDraft?.userId === userId && fulfillmentDraft?.fields),
+  };
+  const { phone: phoneValue, address = "", barangay = "", city = "", province = "", zip = "" } = fulfillmentFields;
+  const phone = phoneValue ?? "";
 
   const [confirmCorrect, setConfirmCorrect] = useState(Boolean(savedPayment));
   const [saving, setSaving] = useState(false);
@@ -101,10 +103,22 @@ export default function CheckoutPage() {
     restoredOrder.current = savedPayment.orderId;
     setContactName(savedPayment.contactName || "");
     setContactEmail(savedPayment.contactEmail || "");
-    setPhone(savedPayment.phone || "");
     setConfirmCorrect(true);
     setSelectedPaymentMethod("paypal");
   }, [savedPayment]);
+
+  useEffect(() => {
+    if (!userId || hasSavedPayment) return;
+    const controller = new AbortController();
+    async function loadProfilePhone() {
+      const { data, error } = await supabase.from("customer_profiles")
+        .select("phone_number").eq("user_id", userId).abortSignal(controller.signal).maybeSingle();
+      if (!controller.signal.aborted) setProfilePhone({ userId, number: error ? "" : data?.phone_number });
+    }
+    // Keep the phone field editable if the saved number is unavailable.
+    loadProfilePhone().catch(() => {});
+    return () => controller.abort();
+  }, [userId, hasSavedPayment]);
 
   useEffect(() => {
     if (!userId || isPickup || hasSavedPayment) return;
@@ -117,9 +131,15 @@ export default function CheckoutPage() {
     return () => { active = false; };
   }, [userId, isPickup, hasSavedPayment]);
 
-  function setDeliveryField(name, value) {
+  function setFulfillmentField(name, value) {
     if (savedPayment) return;
-    setDeliveryDraft({ userId, fields: { ...deliveryFields, [name]: value } });
+    setFulfillmentDraft((draft) => ({
+      userId,
+      fields: {
+        ...(draft?.userId === userId && draft?.fields),
+        [name]: value,
+      },
+    }));
     setConfirmCorrect(false);
   }
 
@@ -486,7 +506,7 @@ export default function CheckoutPage() {
                           type="tel"
                           value={phone}
                           onChange={(e) =>
-                            setPhone(e.target.value)
+                            setFulfillmentField("phone", e.target.value)
                           }
                           onBlur={() =>
                             handleBlur("phone")
@@ -555,7 +575,7 @@ export default function CheckoutPage() {
                         type="tel"
                         value={phone}
                         onChange={(e) =>
-                          setPhone(e.target.value)
+                          setFulfillmentField("phone", e.target.value)
                         }
                         onBlur={() =>
                           handleBlur("phone")
@@ -588,7 +608,7 @@ export default function CheckoutPage() {
                         type="text"
                         value={address}
                         onChange={(e) =>
-                          setDeliveryField("address", e.target.value)
+                          setFulfillmentField("address", e.target.value)
                         }
                         onBlur={() =>
                           handleBlur("address")
@@ -620,7 +640,7 @@ export default function CheckoutPage() {
                         type="text"
                         value={barangay}
                         onChange={(e) =>
-                          setDeliveryField("barangay", e.target.value)
+                          setFulfillmentField("barangay", e.target.value)
                         }
                         onBlur={() =>
                           handleBlur("barangay")
@@ -653,7 +673,7 @@ export default function CheckoutPage() {
                           type="text"
                           value={city}
                           onChange={(e) =>
-                            setDeliveryField("city", e.target.value)
+                            setFulfillmentField("city", e.target.value)
                           }
                           onBlur={() =>
                             handleBlur("city")
@@ -685,7 +705,7 @@ export default function CheckoutPage() {
                           type="text"
                           value={province}
                           onChange={(e) =>
-                            setDeliveryField("province", e.target.value)
+                            setFulfillmentField("province", e.target.value)
                           }
                           onBlur={() =>
                             handleBlur("province")
@@ -718,7 +738,7 @@ export default function CheckoutPage() {
                         type="text"
                         value={zip}
                         onChange={(e) =>
-                          setDeliveryField("zip", e.target.value)
+                          setFulfillmentField("zip", e.target.value)
                         }
                         onBlur={() =>
                           handleBlur("zip")
